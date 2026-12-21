@@ -1,7 +1,7 @@
 /* نقطة البداية: الدخول، الهيكل، التوجيه */
 import { APP_NAME, APP_TAGLINE } from "./config.js";
 import { store, state, describeAuthError } from "./store.js";
-import { h, icon, toast, sound, initials, fmtDayFull, dayKey, sheet, confirmBox } from "./ui.js";
+import { h, icon, toast, sound, initials, fmtDayFull, dayKey, sheet, confirmBox, mountFallbackBar } from "./ui.js";
 import { S, parseRoute, setRenderer, refresh, go } from "./state.js";
 import { viewHome, viewGroups, viewStudents } from "./views.js";
 import { viewGroup } from "./groupview.js";
@@ -59,6 +59,7 @@ function renderLogin() {
         S.profile = null;
         buildShell();
         render();
+        showProfileError();
         return;
       }
       btn.disabled = false;
@@ -312,9 +313,18 @@ async function handleAnyCard(cardId) {
 onCard(handleAnyCard);
 
 /* ==================== البداية ==================== */
+// لو أول كتابة بعد الدخول فشلت، السبب لازم يتقال (غالبًا القواعد مش منشورة)
+function showProfileError() {
+  const info = store.profileError;
+  if (!info) return;
+  store.clearProfileError();
+  toast(info.title, { type: "err", sub: info.sub, ms: 9000 });
+}
+
 async function boot() {
   applyPrefs(cachedPrefs());
   try { await store.init(); } catch (e) { console.warn(e); }
+  if (store.fallback) mountFallbackBar();
   setRenderer(render);
   let user = null;
   try { user = await store.restore(); } catch (e) { user = null; }
@@ -326,6 +336,7 @@ async function boot() {
   S.booted = true;
   buildShell();
   render();
+  showProfileError();
   if (prefOn() && nfcSupported()) startNfc().catch(() => {});
 }
 

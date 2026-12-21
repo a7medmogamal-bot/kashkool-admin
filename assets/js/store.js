@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS = {
 };
 const DEMO_SIGNED = "rasd.demo.signed";
 
-export const state = { mode: "demo", user: null, ready: false };
+export const state = { mode: "demo", user: null, ready: false, fallback: null, profileError: null };
 let fb = null;
 
 const uid = () => (state.user ? state.user.uid : null);
@@ -684,10 +684,17 @@ const liveApi = {
 };
 
 async function ensureUserDoc(u) {
+  // أول حاجة بنكتبها بعد الدخول. لو فشلت (قواعد مش منشورة مثلاً) لازم تتقال للمستر،
+  // مش تتبلع، وإلا الدخول يبان ناجح وكل حفظ بعده يفشل من غير سبب واضح.
   const ref = fb.fs.doc(fb.db, "users", u.uid);
-  const snap = await fb.fs.getDoc(ref).catch(() => null);
-  if (snap && !snap.exists()) {
-    await fb.fs.setDoc(ref, { name: u.displayName || "", email: u.email || "", centerName: "", createdAt: Date.now() }, { merge: true }).catch(() => {});
+  try {
+    const snap = await fb.fs.getDoc(ref);
+    if (!snap.exists()) {
+      await fb.fs.setDoc(ref, { name: u.displayName || "", email: u.email || "", centerName: "", createdAt: Date.now() }, { merge: true });
+    }
+    state.profileError = null;
+  } catch (e) {
+    state.profileError = saveErrorInfo(e);
   }
 }
 
@@ -700,6 +707,9 @@ export const store = {
   get user() { return state.user; },
   get authError() { return lastAuthError; },
   clearAuthError() { lastAuthError = null; },
+  get fallback() { return state.fallback; },
+  get profileError() { return state.profileError; },
+  clearProfileError() { state.profileError = null; },
   async init() {
     const params = new URLSearchParams(location.search);
     if (isConfigured() && !params.has("demo")) {
@@ -710,6 +720,7 @@ export const store = {
       } catch (e) {
         console.warn("fallback to demo", e);
         state.mode = "demo";
+        state.fallback = e;
         api = demoApi;
       }
     }

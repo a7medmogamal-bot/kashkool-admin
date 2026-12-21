@@ -742,3 +742,12 @@ html[data-theme="dark"] .badge-ok { color: #8fe8d0; }
 html[data-theme="dark"] .user-chip { background: #16211e; border-color: var(--line); color: var(--ink2); }
 html[data-theme="dark"] .user-chip .uc-av { background: #12322b; color: #7fe3c9; }
 @media (max-width: 780px) { .user-chip .uc-name { display: none; } .user-chip { padding: 0 8px; } }
+
+/* ---------- شريط وضع العرض: مفيش أي حاجة بتتحفظ ---------- */
+.fb-bar { position: fixed; inset-inline: 0; top: 0; z-index: 5000; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #b3261e; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.22); }
+.fb-bar-in { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.fb-bar b { font-size: 14px; font-weight: 800; }
+.fb-bar span { font-size: 12.5px; line-height: 1.65; opacity: .95; }
+.fb-bar-btn { flex: 0 0 auto; background: #fff; color: #8c1d18; border: 0; border-radius: 11px; padding: 10px 16px; font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
+html[data-fallback="1"] #root { padding-top: 74px; }
+@media (max-width: 520px) { html[data-fallback="1"] #root { padding-top: 104px; } .fb-bar { align-items: flex-start; } }

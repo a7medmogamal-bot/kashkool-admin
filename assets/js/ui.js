@@ -68,6 +68,22 @@ export const icon = (name, cls = "") => h("span", { class: `ic ${cls}`, html: ic
 
 /* ---------- توست ---------- */
 let toastHost;
+/* ============================================================
+   شريط أحمر ثابت: البرنامج مفتوح في وضع العرض ومفيش أي حاجة بتتحفظ
+   ============================================================ */
+export function mountFallbackBar() {
+  if (document.querySelector(".fb-bar")) return;
+  const bar = h("div", { class: "fb-bar", role: "alert" },
+    h("div", { class: "fb-bar-in" },
+      h("b", {}, "مش متوصل بقاعدة البيانات — مفيش أي حاجة بتتحفظ"),
+      h("span", {}, "البرنامج فتح في وضع العرض بس. أي طالب أو حضور أو دفع بتعمله دلوقتي مش بيتحفظ ومش هيبان على أي جهاز تاني. اتأكد من النت واضغط «جرّب تاني».")
+    ),
+    h("button", { class: "fb-bar-btn", type: "button", on: { click: () => location.reload() } }, "جرّب تاني")
+  );
+  document.body.appendChild(bar);
+  document.documentElement.setAttribute("data-fallback", "1");
+}
+
 export function toast(title, opts = {}) {
   const { sub = "", type = "ok", ms = 2800 } = opts;
   if (!toastHost) {
