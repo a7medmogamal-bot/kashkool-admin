@@ -1,220 +1,320 @@
-/* صفحة تسجيل الكروت */
-import { h, icon, toast, sound, dropdown, confirmBox } from "./ui.js";
+/* صفحة تسجيل الكروت — كارت واحد، وكل حاجة بتتبع الكارت:
+   كارت جديد → طالب جديد أو طالب موجود.
+   كارت متسجل → صاحبه مين، ومن هنا تغيّره أو تشيله. */
+import { h, icon, toast, sound, confirmBox } from "./ui.js";
 import { store } from "./store.js";
-import { S, go, refresh } from "./state.js";
-import { avatarOf, cardBadge, emptyState } from "./shared.js";
-import { studentForm } from "./modals.js";
-import { normalize } from "./arabic.js";
-import { openNewCardSheet } from "./newcard.js";
-import { nfc, nfcSupported, startNfc, setPageCardHandler, setPageNfcListener } from "./nfc.js";
+import { S, go } from "./state.js";
+import { emptyState } from "./shared.js";
+import { studentSheet } from "./modals.js";
+import { cardLabel, cardPanel } from "./newcard.js";
+import { nfc, nfcSupported, startNfc, stopNfc, setPageCardHandler, setPageNfcListener, dispatch } from "./nfc.js";
+
+const recentAdded = [];
 
 export async function viewEnroll(gid) {
   const groups = await store.listGroups().catch(() => []);
   S.groups = groups;
   if (!groups.length) {
     return h("div", { class: "card card-pad" }, emptyState("مفيش مجاميع", "اعمل مجموعة الأول وبعدين سجّل الكروت",
-      h("button", { class: "btn btn-primary", on: { click: () => go("#/groups") } }, "المجاميع")));
+      h("button", { class: "btn btn-primary", type: "button", on: { click: () => go("#/groups") } }, "المجاميع")));
   }
   let groupId = gid && groups.some((g) => g.id === gid) ? gid : groups[0].id;
-  let students = await store.listStudents(groupId).catch(() => []);
-  let selected = null;
-  let filter = "";
+  const groupNameOf = (id) => (groups.find((g) => g.id === id) || {}).name || "";
 
-  const pick = sessionStorage.getItem("rasd.pick");
-  if (pick) {
-    selected = students.find((s) => s.id === pick) || null;
-    sessionStorage.removeItem("rasd.pick");
-  }
+  /* ---------- حالة الصفحة ---------- */
+  let last = null;     // { cardId, owner, student } — آخر كارت اتقرا
+  let pending = null;  // طالب مستني كارت (تغيير كارت أو جاي من بيانات الطالب)
+  let panel = null;    // لوحة الكارت المفتوحة دلوقتي
 
-  /* ---------- لوحة القراية ---------- */
+  /* ---------- لوحة القارئ ---------- */
   const rings = h("div", { class: "rings" },
     h("div", { class: "ring" }), h("div", { class: "ring" }), h("div", { class: "ring" }),
     h("div", { class: "core" }, icon("cardTap"))
   );
-  const statusEl = h("div", { class: "scan-status" }, "اختار الطالب الأول");
-  const hintEl = h("div", { class: "scan-hint" }, "بعد كده حط الكارت على ضهر الموبايل");
-  const selectedBox = h("div", { class: "mt14" });
-
-  const manual = h("input", { class: "input", placeholder: "رقم الكارت المطبوع", dir: "ltr", style: { textAlign: "center", maxWidth: "220px" } });
+  const statusEl = h("div", { class: "scan-status" }, "مستني كارت…");
+  const hintEl = h("div", { class: "scan-hint" }, "حط الكارت على ضهر الموبايل");
+  const powerLabel = h("span", {});
+  const powerBtn = h("button", { class: "btn btn-primary", type: "button" }, powerLabel);
+  const manualEl = h("input", { class: "input", placeholder: "رقم الكارت المطبوع", dir: "ltr", style: { textAlign: "center", maxWidth: "220px" } });
   const manualBtn = h("button", { class: "btn btn-ghost", type: "button" }, "سجّل");
-  const retryBtn = h("button", { class: "btn btn-soft hidden", type: "button" }, "جرّب القراية تاني");
 
-  const panel = h("div", { class: "scanner" },
+  const scanner = h("div", { class: "scanner" },
     rings,
     statusEl,
     hintEl,
-    selectedBox,
-    h("div", { class: "row gap8 center mt18", style: { justifyContent: "center" } }, manual, manualBtn),
-    h("div", { class: "mt10" }, retryBtn),
-    h("p", { class: "tiny muted mt10" }, "لو الموبايل مش بيقرا كروت، اكتب الرقم اللي على الكارت وسجله.")
+    h("div", { class: "mt14 row center", style: { justifyContent: "center" } }, powerBtn),
+    h("div", { class: "sep" }),
+    h("div", { class: "row gap8 center", style: { justifyContent: "center" } }, manualEl, manualBtn),
+    h("p", { class: "tiny muted mt10" }, "لو الموبايل مش بيقرا كروت (زي الآيفون)، اكتب الرقم المطبوع على الكارت.")
   );
 
-  /* ---------- اختيار الطالب ---------- */
-  const searchEl = h("input", { class: "input", placeholder: "دوّر على الطالب…" });
-  const pickList = h("div", { class: "pick-list" });
+  /* ---------- مكان الكارت ---------- */
+  const host = h("div", {});
+  const recentHost = h("div", {});
 
-  /* حالة القارئ + الخطوة الجاية */
-  function paintNfcHints() {
-    if (selected) return;
-    const st = nfc.status;
-    rings.classList.toggle("scanning", st === "on");
-    if (st === "on") {
-      statusEl.textContent = "حط الكارت";
-      hintEl.textContent = "كارت جديد؟ بيانات الطالب هتفتح على طول";
-    } else if (st === "starting") {
-      statusEl.textContent = "بيفتح القارئ…";
-      hintEl.textContent = "وافق على إذن القراءة لو ظهر";
-    } else if (st === "denied") {
-      statusEl.textContent = "القراءة محتاجة إذن";
-      hintEl.textContent = "دوس «جرّب القراية تاني» واسمح بالقراءة";
-      retryBtn.classList.remove("hidden");
-    } else if (st === "unsupported") {
-      statusEl.textContent = "الموبايل ده مش بيقرا كروت";
-      hintEl.textContent = "اكتب رقم الكارت تحت، أو اختار الطالب الأول";
-    } else {
-      statusEl.textContent = "اختار الطالب أو شغّل القارئ";
-      hintEl.textContent = "الكارت الجديد بيفتح بيانات الطالب لوحده";
-      retryBtn.classList.remove("hidden");
-    }
+  function pushRecent(st, cardId) {
+    recentAdded.unshift({ id: st.id, name: st.name, code: st.code, cardId: cardId || st.cardId, groupId: st.groupId, at: Date.now() });
+    recentAdded.splice(6);
+    paintRecent();
   }
 
-  function paintSelected() {
-    selectedBox.innerHTML = "";
-    if (!selected) {
-      paintNfcHints();
-      return;
-    }
-    statusEl.textContent = "مستني الكارت…";
-    hintEl.textContent = "حط الكارت على ضهر الموبايل";
-    rings.classList.add("scanning");
-    selectedBox.append(h("div", { class: "row gap10", style: { justifyContent: "center", background: "#fff", border: "1px solid #d9ece6", borderRadius: "14px", padding: "10px 12px" } },
-      avatarOf(selected, "sm"),
-      h("div", { style: { textAlign: "start" } },
-        h("b", { style: { fontSize: "14.5px" } }, selected.name),
-        h("div", { class: "tiny muted" }, "كود " + (selected.code || "—") + " · " + (selected.cardId ? "عنده كارت" : "مفيش كارت"))
+  function paintRecent() {
+    recentHost.innerHTML = "";
+    if (!recentAdded.length) return;
+    recentHost.append(
+      h("div", { class: "card mt14" },
+        h("div", { class: "card-head" },
+          h("div", { class: "grow" }, h("h3", {}, "اللي سجلته دلوقتي"), h("div", { class: "sub" }, `${recentAdded.length} طالب`))
+        ),
+        h("div", { class: "list" },
+          ...recentAdded.map((r) => h("div", { class: "list-row" },
+            h("span", { class: "badge badge-ok" }, icon("card"), "اتسجل"),
+            h("div", { class: "grow" },
+              h("b", {}, r.name),
+              h("div", { class: "meta" }, "كود " + (r.code || "—"), groupNameOf(r.groupId) ? h("span", {}, groupNameOf(r.groupId)) : null, h("span", { dir: "ltr" }, cardLabel(r.cardId)))
+            ),
+            h("button", { class: "btn btn-sm btn-ghost", type: "button", on: { click: () => go(`#/g/${r.groupId}/students`) } }, "المجموعة")
+          ))
+        )
+      )
+    );
+  }
+
+  /* ---------- الحالات ---------- */
+  function waitBox() {
+    return h("div", { class: "empty", style: { padding: "34px 18px" } },
+      icon("cardTap"),
+      h("b", {}, "حط الكارت"),
+      h("p", {}, "كارت جديد؟ هتختار تحطه لطالب جديد أو لطالب موجود. كارت متسجل؟ هقولك صاحبه مين."),
+      h("p", { class: "tiny muted" }, "ولو الموبايل مش بيقرا، اكتب رقم الكارت تحت.")
+    );
+  }
+
+  function pendingBox(st) {
+    return h("div", { class: "nfc-reg" },
+      h("div", { class: "nfc-reg-ic" }, icon("cardTap")),
+      h("b", {}, `مستني كارت لـ ${st.name}`),
+      h("div", { class: "muted small mt6" }, ["كود " + (st.code || "—"), groupNameOf(st.groupId)].filter(Boolean).join(" · ")),
+      h("p", { class: "tiny muted mt10" }, st.cardId
+        ? "الطالب عنده كارت — أول ما تحط كارت جديد، القديم هيتشال والجديد هيتسجل."
+        : "حط الكارت الجديد على ضهر الموبايل، وأول ما يتقرأ هيتسجل على الطالب."),
+      h("div", { class: "row gap8 mt14", style: { justifyContent: "center" } },
+        h("button", { class: "btn btn-ghost", type: "button", on: { click: () => { pending = null; paint(); } } }, "إلغاء")
+      )
+    );
+  }
+
+  function registeredBox(rec) {
+    const { cardId, owner, student } = rec;
+    const gname = groupNameOf(owner.groupId);
+    return h("div", { class: "nfc-reg" },
+      h("div", { class: "nfc-reg-ic" }, icon("check")),
+      h("b", {}, "الكارت ده متسجل"),
+      h("div", { class: "nfc-num", dir: "ltr", style: { marginTop: "6px" } }, cardLabel(cardId)),
+      h("div", { class: "muted small mt6" },
+        `${owner.name || (student && student.name) || "طالب"}${gname ? " · " + gname : ""}${owner.code ? " · كود " + owner.code : ""}`),
+      h("div", { class: "row gap8 mt14", style: { justifyContent: "center", flexWrap: "wrap" } },
+        student ? h("button", { class: "btn btn-soft", type: "button", on: {
+          click: () => studentSheet(student, { onCard: (st) => { pending = st; paint(); } }),
+        } }, icon("user"), "بيانات الطالب") : null,
+        h("button", { class: "btn btn-ghost", type: "button", on: {
+          click: () => { pending = student || { id: owner.studentId, name: owner.name, code: owner.code, groupId: owner.groupId, cardId }; last = null; paint(); },
+        } }, icon("cardTap"), "غيّر الكارت"),
+        h("button", { class: "btn btn-ghost", type: "button", on: { click: () => removeCard(cardId, owner) } }, "شيل الكارت")
       ),
-      h("button", { class: "btn btn-sm btn-ghost btn-icon", type: "button", title: "إلغاء", on: { click: () => { selected = null; paintSelected(); paintList(); } } }, icon("close"))
-    ));
+      h("p", { class: "tiny muted mt10" }, "«غيّر الكارت»: حط الكارت الجديد للطالب ده، والقديم هيتشال لوحده.")
+    );
   }
 
-  function paintList() {
-    pickList.innerHTML = "";
-    const rows = students.filter((s) => !filter || normalize(s.name).includes(normalize(filter)) || String(s.code || "").includes(filter));
-    if (!rows.length) {
-      pickList.append(h("div", { class: "empty", style: { padding: "20px" } }, h("b", {}, "مفيش طالب بالاسم ده")));
-      return;
-    }
-    rows.forEach((st) => {
-      const item = h("div", { class: `pick-item ${selected && selected.id === st.id ? "on" : ""}`, on: { click: () => {
-        selected = st;
-        paintSelected();
-        paintList();
-      } } },
-        avatarOf(st, "sm"),
-        h("div", { class: "grow" }, h("b", { style: { fontSize: "14px" } }, st.name), h("div", { class: "tiny muted" }, "كود " + (st.code || "—"))),
-        cardBadge(st)
-      );
-      pickList.append(item);
+  const isPhone = () => window.matchMedia("(max-width: 900px)").matches;
+
+  function paint() {
+    host.innerHTML = "";
+    panel = null;
+    if (pending) { host.append(pendingBox(pending)); scrollToCard(); return; }
+    if (!last) { host.append(waitBox()); return; }
+    if (last.owner) { host.append(registeredBox(last)); scrollToCard(); return; }
+    panel = cardPanel({
+      cardId: last.cardId,
+      groupId,
+      onDone: (res) => {
+        pushRecent(res.student, res.cardId);
+        pending = null;
+        last = {
+          cardId: res.cardId,
+          owner: { studentId: res.student.id, groupId: res.student.groupId, name: res.student.name, code: res.student.code },
+          student: res.student,
+        };
+        paint();
+      },
+    });
+    host.append(panel.el);
+    scrollToCard();
+  }
+
+  /* على الموبايل الكارت بيجي بعد القارئ، فبننزّل عليه أول ما يتقرا */
+  function scrollToCard() {
+    if (!isPhone()) return;
+    const box = host.parentElement;
+    if (!box) return;
+    requestAnimationFrame(() => {
+      const bar = document.querySelector(".topbar");
+      const pad = (bar ? bar.getBoundingClientRect().height : 0) + 12;
+      const top = box.getBoundingClientRect().top + window.scrollY - pad;
+      window.scrollTo({ top: Math.max(0, Math.round(top)), behavior: "smooth" });
     });
   }
 
-  /* ---------- قراية الكارت ---------- */
-  async function handleCard(rawId) {
+  /* ---------- اللي بيحصل لما كارت يتقرأ ---------- */
+  async function handleRead(rawId) {
     const cardId = String(rawId || "").trim().toUpperCase();
     if (!cardId) return;
-    if (!selected) {
-      const owner = await store.getCard(cardId).catch(() => null);
-      if (owner) {
-        toast("الكارت ده متسجل قبل كده", { type: "warn", sub: owner.name || "" });
-        sound.dup();
-        return;
-      }
-      sound.ok();
-      openNewCardSheet(cardId, groupId);
+
+    if (pending) { await bindTo(pending, cardId); return; }
+
+    if (panel && panel.dirty && panel.cardId && panel.cardId !== cardId) {
+      toast("في كارت تاني متقرأ", { type: "warn", sub: "كمّل بيانات الطالب اللي في الفورم الأول" });
+      sound.dup();
+      return;
+    }
+
+    const owner = await store.getCard(cardId).catch(() => null);
+    let student = null;
+    if (owner) {
+      const all = await store.listAllStudents().catch(() => []);
+      student = all.find((s) => s.id === owner.studentId) || null;
+      sound.dup();
+    } else sound.ok();
+    last = { cardId, owner, student };
+    paint();
+  }
+
+  async function bindTo(st, cardId) {
+    const owner = await store.getCard(cardId).catch(() => null);
+    if (owner && owner.studentId === st.id) {
+      toast("الكارت ده متسجل للطالب خلاص", { type: "warn", sub: st.name });
+      sound.dup();
+      return;
+    }
+    if (owner) {
+      toast("متسجل قبل كده", { type: "warn", sub: `${owner.name} هو اللي عليه` });
+      sound.dup();
       return;
     }
     try {
-      const existing = await store.getCard(cardId);
-      if (existing) {
-        if (existing.studentId === selected.id) {
-          toast("الكارت ده متسجل للطالب", { type: "warn", sub: selected.name });
-          sound.dup();
-        } else {
-          toast("متسجل قبل كده", { type: "warn", sub: existing.name + " هو اللي عليه" });
-          sound.dup();
-        }
-        return;
-      }
-      if (selected.cardId) await store.releaseCard(selected.cardId).catch(() => {});
-      await store.claimCard(cardId, { studentId: selected.id, groupId: selected.groupId, name: selected.name, code: selected.code });
-      const name = selected.name;
-      toast("تم التسجيل", { sub: name });
+      if (st.cardId && st.cardId !== cardId) await store.releaseCard(st.cardId).catch(() => {});
+      await store.claimCard(cardId, { studentId: st.id, groupId: st.groupId, name: st.name, code: st.code });
       sound.ok();
-      selected.cardId = cardId;
-      selected = null;
-      manual.value = "";
-      paintSelected();
-      paintList();
+      toast("تم تسجيل الكارت", { sub: `${st.name} · ${cardLabel(cardId)}` });
+      st.cardId = cardId;
+      pushRecent(st, cardId);
+      pending = null;
+      last = {
+        cardId,
+        owner: { studentId: st.id, groupId: st.groupId, name: st.name, code: st.code },
+        student: st,
+      };
+      paint();
     } catch (e) {
       toast("مقدرتش أسجل الكارت", { type: "err", sub: "جرّب تاني" });
     }
   }
 
-  retryBtn.addEventListener("click", async () => {
-    retryBtn.classList.add("hidden");
+  async function removeCard(cardId, owner) {
+    const ok = await confirmBox(`نشيل الكارت من ${owner.name || "الطالب"}؟`, { ok: "شيل", danger: true, sub: "الطالب هيفضل في مكانه، بس من غير كارت" });
+    if (!ok) return;
+    await store.releaseCard(cardId).catch(() => {});
+    toast("اتشال", { sub: owner.name || "" });
+    last = null;
+    paint();
+  }
+
+  /* ---------- القارئ ---------- */
+  function paintNfc() {
+    const st = nfc.status;
+    rings.classList.toggle("scanning", st === "on");
+    if (st === "on") {
+      statusEl.textContent = "مستني كارت…";
+      hintEl.textContent = "حط الكارت على ضهر الموبايل";
+      powerBtn.className = "btn btn-soft";
+      powerLabel.textContent = "القارئ شغال — قفّله";
+      powerBtn.classList.remove("hidden");
+    } else if (st === "starting") {
+      statusEl.textContent = "بيفتح القارئ…";
+      hintEl.textContent = "وافق على إذن القراءة لو ظهر";
+      powerBtn.className = "btn btn-primary";
+      powerLabel.textContent = "لحظة…";
+    } else if (st === "denied") {
+      statusEl.textContent = "القراءة محتاجة إذن";
+      hintEl.textContent = "اسمح للموقع يقرا الكروت من إعدادات المتصفح";
+      powerBtn.className = "btn btn-primary";
+      powerLabel.textContent = "جرّب تاني";
+      powerBtn.classList.remove("hidden");
+    } else if (st === "unsupported") {
+      statusEl.textContent = "الموبايل ده مش بيقرا كروت";
+      hintEl.textContent = "اكتب رقم الكارت المطبوع عليه تحت";
+      powerBtn.classList.add("hidden");
+    } else {
+      statusEl.textContent = "القارئ مقفول";
+      hintEl.textContent = "دوس «شغّل قارئ الكارت» الأول";
+      powerBtn.className = "btn btn-primary";
+      powerLabel.textContent = "شغّل قارئ الكارت";
+      powerBtn.classList.remove("hidden");
+    }
+  }
+
+  powerBtn.addEventListener("click", async () => {
+    if (nfc.status === "on") { stopNfc(); return; }
+    if (!nfcSupported()) { toast("الموبايل ده مش بيقرا كروت", { type: "warn", sub: "اكتب رقم الكارت تحت" }); return; }
     await startNfc();
-    paintNfcHints();
-  });
-  manualBtn.addEventListener("click", () => handleCard(manual.value));
-  manual.addEventListener("keydown", (e) => { if (e.key === "Enter") handleCard(manual.value); });
-
-  const groupDd = dropdown({
-    options: groups.map((g) => ({ value: g.id, label: g.name, sub: `${g.studentCount || 0} طالب` })),
-    value: groupId,
-    onChange: async (v) => {
-      groupId = v;
-      students = await store.listStudents(v).catch(() => []);
-      selected = null;
-      paintSelected();
-      paintList();
-    },
   });
 
-  searchEl.addEventListener("input", () => { filter = searchEl.value.trim(); paintList(); });
+  manualBtn.addEventListener("click", () => {
+    const v = manualEl.value.trim();
+    if (!v) { toast("اكتب رقم الكارت", { type: "warn" }); return; }
+    manualEl.value = "";
+    dispatch(v);
+  });
+  manualEl.addEventListener("keydown", (e) => { if (e.key === "Enter") manualBtn.click(); });
 
-  setPageCardHandler((id) => { handleCard(id); return true; });
-  setPageNfcListener(() => paintNfcHints());
-  paintSelected();
-  paintList();
+  setPageCardHandler((id) => { handleRead(id); return true; });
+  setPageNfcListener(() => paintNfc());
+
+  /* طالب جاي من «الكارت» في بياناته: مستنيين كارت ليه */
+  const pick = sessionStorage.getItem("rasd.pick");
+  if (pick) {
+    sessionStorage.removeItem("rasd.pick");
+    const all = await store.listAllStudents().catch(() => []);
+    const st = all.find((s) => s.id === pick);
+    if (st) { pending = st; if (st.groupId) groupId = st.groupId; }
+  }
+
+  paint();
+  paintRecent();
+  paintNfc();
   if (nfc.status === "off" && nfcSupported()) startNfc().catch(() => {});
 
-  const layout = h("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: "16px", alignItems: "start" } },
-    h("div", {},
-      panel,
+  const layout = h("div", { class: "nfc-layout" },
+    h("div", { class: "nfc-side" },
+      scanner,
       h("div", { class: "card card-pad mt14" },
-        h("div", { class: "field-label" }, "المجموعة"),
-        groupDd.el,
-        h("div", { class: "sep" }),
-        h("div", { class: "steps" },
-          h("div", { class: "step" }, h("i", {}, "١"), "اختار الطالب"),
-          h("div", { class: "step" }, h("i", {}, "٢"), "حط الكارت"),
-          h("div", { class: "step" }, h("i", {}, "٣"), "اسمع الصوت وخلاص")
+        h("div", { class: "field-label" }, "إزاي بيشتغل"),
+        h("div", { class: "steps", style: { flexDirection: "column", alignItems: "flex-start", gap: "10px" } },
+          h("div", { class: "step" }, h("i", {}, "١"), "حط الكارت على ضهر الموبايل"),
+          h("div", { class: "step" }, h("i", {}, "٢"), "كارت جديد؟ اعمله لطالب جديد أو اربطه بطالب موجود"),
+          h("div", { class: "step" }, h("i", {}, "٣"), "كارت متسجل؟ بيقولك صاحبه مين، ومن هناك تغيّره أو تشيله")
         )
       )
     ),
-    h("div", { class: "card" },
+    h("div", { class: "card nfc-main" },
       h("div", { class: "card-head" },
-        h("div", { class: "grow" }, h("h3", {}, "الطلاب"), h("div", { class: "sub" }, `${students.length} طالب في المجموعة`)),
-        h("button", { class: "btn btn-sm btn-soft", type: "button", on: { click: () => studentForm(groupId) } }, icon("plus"), "طالب")
+        h("div", { class: "grow" }, h("h3", {}, "الكارت"), h("div", { class: "sub" }, "كل حاجة بتبدأ من الكارت اللي في إيدك")),
+        h("span", { class: "badge badge-nfc" }, "NFC")
       ),
-      h("div", { style: { padding: "12px 14px 4px" } }, searchEl),
-      pickList
+      h("div", { class: "card-pad" }, host),
+      recentHost
     )
   );
 
-  // على الموبايل عمود واحد
-  if (window.matchMedia("(max-width: 900px)").matches) {
-    layout.style.gridTemplateColumns = "1fr";
-  }
   return layout;
 }

@@ -139,7 +139,11 @@ export function studentSheet(st, opts = {}) {
   const actions = h("div", { class: "sheet-foot", style: { flexWrap: "wrap" } },
     h("button", { class: "btn btn-wa grow", type: "button", on: { click: () => { s.close(); absenceSheet(st, groupName, dayKey()); } } }, icon("whatsapp"), "رسالة غياب"),
     h("button", { class: "btn btn-ghost", type: "button", on: { click: () => { s.close(); studentForm(st.groupId, st); } } }, icon("edit"), "تعديل"),
-    h("button", { class: "btn btn-ghost", type: "button", on: { click: () => { sessionStorage.setItem("rasd.pick", st.id); s.close(); window.location.hash = `#/enroll/${st.groupId}`; } } }, icon("card"), "الكارت")
+    h("button", { class: "btn btn-ghost", type: "button", on: { click: () => {
+      s.close();
+      if (opts.onCard) { opts.onCard(st); return; }
+      sessionStorage.setItem("rasd.pick", st.id); window.location.hash = `#/enroll/${st.groupId}`;
+    } } }, icon("card"), "الكارت")
   );
   s.box.append(actions);
   if (opts.onDelete) {

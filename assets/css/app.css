@@ -684,7 +684,12 @@ html[data-theme="dark"] .switch { background: #26352f; }
 .nfc-chip .lbl-short { display: none; letter-spacing: 0.4px; }
 
 .nfc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 16px; align-items: start; }
-@media (max-width: 900px) { .nfc-layout { grid-template-columns: 1fr; } }
+/* على الموبايل الكارت الأول، والقارئ تحته */
+@media (max-width: 900px) {
+  .nfc-layout { grid-template-columns: 1fr; }
+  .nfc-layout > .nfc-main { order: 1; scroll-margin-top: 100px; }
+  .nfc-layout > .nfc-side { order: 2; }
+}
 
 .nfc-form .nfc-card {
   display: flex; align-items: center; gap: 12px;
