@@ -256,7 +256,7 @@ function paintNfcChip() {
           : "قارئ الكارت";
   nfcChip.className = `nfc-chip ${st}`;
   nfcChip.innerHTML = "";
-  nfcChip.append(h("span", { class: "dot" }), h("span", { class: "lbl" }, label));
+  nfcChip.append(h("span", { class: "dot" }), h("span", { class: "lbl" }, label), h("span", { class: "lbl-short" }, "NFC"));
 }
 
 /* كارت بيتقرا من أي شاشة: لو جديد تفتح بيانات الطالب على طول */
