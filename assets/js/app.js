@@ -1,11 +1,13 @@
 /* نقطة البداية: الدخول، الهيكل، التوجيه */
 import { APP_NAME, APP_TAGLINE } from "./config.js";
 import { store, state } from "./store.js";
-import { h, icon, toast, initials, fmtDayFull, dayKey, sheet, confirmBox } from "./ui.js";
+import { h, icon, toast, sound, initials, fmtDayFull, dayKey, sheet, confirmBox } from "./ui.js";
 import { S, parseRoute, setRenderer, refresh, go } from "./state.js";
 import { viewHome, viewGroups, viewStudents } from "./views.js";
 import { viewGroup } from "./groupview.js";
 import { viewEnroll } from "./enroll.js";
+import { viewNfc, openNewCardSheet } from "./newcard.js";
+import { nfc, nfcSupported, startNfc, onCard, onNfcStatus, setPageCardHandler, setPageNfcListener, prefOn } from "./nfc.js";
 import { openAiSearch, accountSheet, groupForm } from "./modals.js";
 import { viewSettings } from "./settings.js";
 import { applyPrefs, cachedPrefs } from "./ui.js";
@@ -106,7 +108,8 @@ function paintSidebar() {
     item("الرئيسية", "home", "#/", r.name === "home"),
     item("المجاميع", "grid", "#/groups", r.name === "groups"),
     item("كل الطلاب", "users", "#/students", r.name === "students"),
-    item("تسجيل الكروت", "card", `#/enroll/${(S.groups[0] && S.groups[0].id) || ""}`, r.name === "enroll")
+    item("تسجيل الكروت", "card", `#/enroll/${(S.groups[0] && S.groups[0].id) || ""}`, r.name === "enroll"),
+    item("تسجيل الطالب NFC", "cardTap", "#/nfc", r.name === "nfc")
   );
 
   sideScroll.append(h("div", { class: "side-title" }, h("span", {}, "المجاميع"), h("span", { class: "tiny", style: { color: "#b9c6c1" } }, String(S.groups.length))));
@@ -144,7 +147,7 @@ function paintSidebar() {
 function paintTopbar() {
   if (!shellRefs) return;
   const r = S.route || {};
-  const titles = { home: "الرئيسية", groups: "المجاميع", students: "كل الطلاب", enroll: "تسجيل الكروت", settings: "الإعدادات" };
+  const titles = { home: "الرئيسية", groups: "المجاميع", students: "كل الطلاب", enroll: "تسجيل الكروت", nfc: "تسجيل الطالب NFC", settings: "الإعدادات" };
   let title = titles[r.name] || "الرئيسية";
   let sub = fmtDayFull(dayKey());
   if (r.name === "group") {
@@ -154,6 +157,7 @@ function paintTopbar() {
     sub = tabs[r.tab] || "الطلاب";
   }
   if (r.name === "enroll") sub = "اختار الطالب وبعدين حط الكارت";
+  if (r.name === "nfc") sub = "حط كارت جديد واكتب بيانات الطالب";
   if (r.name === "settings") sub = "المظهر والصوت والحصة";
   if (r.name === "students") sub = `${S.groups.length} مجموعة`;
   shellRefs.titleEl.textContent = title;
@@ -161,6 +165,7 @@ function paintTopbar() {
 
   shellRefs.actions.innerHTML = "";
   shellRefs.actions.append(
+    nfcChipNode(),
     h("button", { class: "ai-btn", type: "button", on: { click: () => openAiSearch() } },
       icon("sparkle"), h("span", { class: "grow", style: { textAlign: "start" } }, "دوّر على طالب…"), h("kbd", {}, "AI"))
   );
@@ -171,6 +176,7 @@ async function viewFor(r) {
   if (r.name === "groups") return viewGroups();
   if (r.name === "students") return viewStudents();
   if (r.name === "enroll") return viewEnroll(r.gid);
+  if (r.name === "nfc") return viewNfc();
   if (r.name === "settings") return viewSettings();
   if (r.name === "group") return viewGroup(r.gid, r.tab);
   return viewHome();
@@ -179,6 +185,8 @@ async function viewFor(r) {
 async function render() {
   if (!shellRefs) return;
   S.route = parseRoute();
+  setPageCardHandler(null);
+  setPageNfcListener(null);
   try {
     if (!S.profile) S.profile = await store.getProfile().catch(() => ({ name: (store.user && store.user.name) || "", email: (store.user && store.user.email) || "" }));
     if (!S.settings) S.settings = await store.getSettings().catch(() => ({}));
@@ -223,6 +231,52 @@ async function autoCloseSessions() {
 }
 setInterval(() => { if (S.booted) autoCloseSessions().catch(() => {}); }, 60000);
 
+/* ==================== قارئ الكارت ==================== */
+let nfcChip = null;
+function nfcChipNode() {
+  if (nfcChip) return nfcChip;
+  nfcChip = h("button", { class: "nfc-chip off", type: "button", title: "قارئ الكارت" });
+  nfcChip.addEventListener("click", async () => {
+    if (nfc.status === "on") { go("#/nfc"); return; }
+    if (!nfcSupported()) { go("#/nfc"); return; }
+    const st = await startNfc();
+    if (st !== "on") go("#/nfc");
+  });
+  onNfcStatus(() => paintNfcChip());
+  return nfcChip;
+}
+
+function paintNfcChip() {
+  if (!nfcChip) return;
+  const st = nfc.status;
+  const label = st === "on" ? "القارئ شغال"
+    : st === "starting" ? "بيفتح…"
+      : st === "denied" ? "إذن القراءة"
+        : st === "unsupported" ? "رقم الكارت"
+          : "قارئ الكارت";
+  nfcChip.className = `nfc-chip ${st}`;
+  nfcChip.innerHTML = "";
+  nfcChip.append(h("span", { class: "dot" }), h("span", { class: "lbl" }, label));
+}
+
+/* كارت بيتقرا من أي شاشة: لو جديد تفتح بيانات الطالب على طول */
+async function handleAnyCard(cardId) {
+  if (S.route && S.route.name === "nfc") return false;
+  if (document.querySelector(".overlay")) {
+    toast("في نافذة مفتوحة", { type: "warn", sub: "اقفلها وبعدين حط الكارت" });
+    return true;
+  }
+  const owner = await store.getCard(cardId).catch(() => null);
+  if (owner) {
+    sound.dup();
+    toast("الكارت ده متسجل", { sub: owner.name || "" });
+    return true;
+  }
+  openNewCardSheet(cardId, S.route && S.route.name === "group" ? S.route.gid : "");
+  return true;
+}
+onCard(handleAnyCard);
+
 /* ==================== البداية ==================== */
 async function boot() {
   applyPrefs(cachedPrefs());
@@ -238,6 +292,7 @@ async function boot() {
   S.booted = true;
   buildShell();
   render();
+  if (prefOn() && nfcSupported()) startNfc().catch(() => {});
 }
 
 window.addEventListener("hashchange", () => {

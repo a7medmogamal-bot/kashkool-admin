@@ -5,6 +5,8 @@ import { S, go, refresh } from "./state.js";
 import { avatarOf, cardBadge, emptyState } from "./shared.js";
 import { studentForm } from "./modals.js";
 import { normalize } from "./arabic.js";
+import { openNewCardSheet } from "./newcard.js";
+import { nfc, nfcSupported, startNfc, setPageCardHandler, setPageNfcListener } from "./nfc.js";
 
 export async function viewEnroll(gid) {
   const groups = await store.listGroups().catch(() => []);
@@ -51,12 +53,35 @@ export async function viewEnroll(gid) {
   const searchEl = h("input", { class: "input", placeholder: "دوّر على الطالب…" });
   const pickList = h("div", { class: "pick-list" });
 
+  /* حالة القارئ + الخطوة الجاية */
+  function paintNfcHints() {
+    if (selected) return;
+    const st = nfc.status;
+    rings.classList.toggle("scanning", st === "on");
+    if (st === "on") {
+      statusEl.textContent = "حط الكارت";
+      hintEl.textContent = "كارت جديد؟ بيانات الطالب هتفتح على طول";
+    } else if (st === "starting") {
+      statusEl.textContent = "بيفتح القارئ…";
+      hintEl.textContent = "وافق على إذن القراءة لو ظهر";
+    } else if (st === "denied") {
+      statusEl.textContent = "القراءة محتاجة إذن";
+      hintEl.textContent = "دوس «جرّب القراية تاني» واسمح بالقراءة";
+      retryBtn.classList.remove("hidden");
+    } else if (st === "unsupported") {
+      statusEl.textContent = "الموبايل ده مش بيقرا كروت";
+      hintEl.textContent = "اكتب رقم الكارت تحت، أو اختار الطالب الأول";
+    } else {
+      statusEl.textContent = "اختار الطالب أو شغّل القارئ";
+      hintEl.textContent = "الكارت الجديد بيفتح بيانات الطالب لوحده";
+      retryBtn.classList.remove("hidden");
+    }
+  }
+
   function paintSelected() {
     selectedBox.innerHTML = "";
     if (!selected) {
-      statusEl.textContent = "اختار الطالب الأول";
-      hintEl.textContent = "بعد كده حط الكارت على ضهر الموبايل";
-      rings.classList.remove("scanning");
+      paintNfcHints();
       return;
     }
     statusEl.textContent = "مستني الكارت…";
@@ -94,25 +119,18 @@ export async function viewEnroll(gid) {
   }
 
   /* ---------- قراية الكارت ---------- */
-  function cardIdFrom(e) {
-    if (e.serialNumber) return String(e.serialNumber).replace(/[^0-9a-fA-F]/g, "").toUpperCase();
-    if (e.message) {
-      for (const r of e.message.records) {
-        try {
-          if (r.recordType === "text") return new TextDecoder(r.encoding || "utf-8").decode(r.data).trim().toUpperCase();
-          if (r.recordType === "url") return new TextDecoder().decode(r.data).split("/").filter(Boolean).pop().toUpperCase();
-        } catch {}
-      }
-    }
-    return "";
-  }
-
   async function handleCard(rawId) {
     const cardId = String(rawId || "").trim().toUpperCase();
     if (!cardId) return;
     if (!selected) {
-      toast("اختار الطالب الأول", { type: "warn", sub: "بعد كده حط الكارت" });
-      sound.err();
+      const owner = await store.getCard(cardId).catch(() => null);
+      if (owner) {
+        toast("الكارت ده متسجل قبل كده", { type: "warn", sub: owner.name || "" });
+        sound.dup();
+        return;
+      }
+      sound.ok();
+      openNewCardSheet(cardId, groupId);
       return;
     }
     try {
@@ -142,25 +160,11 @@ export async function viewEnroll(gid) {
     }
   }
 
-  let scanner = null;
-  async function startScan() {
+  retryBtn.addEventListener("click", async () => {
     retryBtn.classList.add("hidden");
-    if (!("NDEFReader" in window)) {
-      hintEl.textContent = "الموبايل ده مش بيقرا كروت، اكتب رقم الكارت تحت";
-      rings.classList.remove("scanning");
-      return;
-    }
-    try {
-      scanner = new NDEFReader();
-      await scanner.scan();
-      scanner.addEventListener("reading", (e) => handleCard(cardIdFrom(e)));
-      if (selected) { statusEl.textContent = "مستني الكارت…"; rings.classList.add("scanning"); }
-    } catch (e) {
-      hintEl.textContent = "محتاج تسمح للموبايل يقرا الكروت";
-      retryBtn.classList.remove("hidden");
-    }
-  }
-  retryBtn.addEventListener("click", startScan);
+    await startNfc();
+    paintNfcHints();
+  });
   manualBtn.addEventListener("click", () => handleCard(manual.value));
   manual.addEventListener("keydown", (e) => { if (e.key === "Enter") handleCard(manual.value); });
 
@@ -178,9 +182,11 @@ export async function viewEnroll(gid) {
 
   searchEl.addEventListener("input", () => { filter = searchEl.value.trim(); paintList(); });
 
+  setPageCardHandler((id) => { handleCard(id); return true; });
+  setPageNfcListener(() => paintNfcHints());
   paintSelected();
   paintList();
-  startScan();
+  if (nfc.status === "off" && nfcSupported()) startNfc().catch(() => {});
 
   const layout = h("div", { style: { display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: "16px", alignItems: "start" } },
     h("div", {},

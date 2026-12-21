@@ -664,3 +664,56 @@ html[data-theme="dark"] .switch { background: #26352f; }
 .theme-opt.dark .pv { background: #0c1513; }
 .set-input { max-width: 220px; height: 40px; }
 .set-area { width: 100%; min-height: 110px; }
+
+/* ---------- قارئ الكارت (NFC) ---------- */
+.nfc-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 42px; padding: 0 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: #fff;
+  color: #5d6a65; font-weight: 700; font-size: 13px;
+  box-shadow: var(--shadow); white-space: nowrap;
+}
+.nfc-chip:hover { border-color: #bcd8d0; color: var(--brand2); }
+.nfc-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: #c2cfca; flex: 0 0 auto; }
+.nfc-chip.on { background: var(--brand-soft); border-color: #bfe0d7; color: var(--brand2); }
+.nfc-chip.on .dot { background: #12a97f; animation: pulse 1.6s infinite; }
+.nfc-chip.denied .dot { background: #d9a13b; }
+.nfc-chip.unsupported { color: #8a5a10; background: var(--gold-soft); border-color: #efdcb8; }
+.nfc-chip.unsupported .dot { background: #d9a13b; }
+
+.nfc-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .nfc-layout { grid-template-columns: 1fr; } }
+
+.nfc-form .nfc-card {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; margin-bottom: 16px; border-radius: 16px;
+  background: linear-gradient(150deg, #eaf7f3, #f8fcfb);
+  border: 1px solid #cfe7df;
+}
+.nfc-card.waiting { background: #fbfdfc; border-style: dashed; border-color: #cdd9d5; }
+.nfc-card-ic {
+  width: 44px; height: 44px; border-radius: 14px; flex: 0 0 auto;
+  background: #fff; border: 1px solid #d9ece6;
+  display: grid; place-items: center; color: var(--brand);
+}
+.nfc-card-ic .ic { width: 24px; height: 24px; }
+.nfc-card-k { font-size: 11.5px; color: #6b7873; font-weight: 700; }
+.nfc-num { font-size: 16px; font-weight: 800; letter-spacing: 0.7px; font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.nfc-reg { text-align: center; padding: 18px 6px; }
+.nfc-reg-ic {
+  width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 10px;
+  display: grid; place-items: center; background: var(--brand-soft); color: var(--brand2);
+}
+.nfc-reg-ic .ic { width: 28px; height: 28px; }
+.nfc-reg b { font-size: 15.5px; }
+
+html[data-theme="dark"] .nfc-chip { background: #16211e; border-color: var(--line); color: var(--ink2); }
+html[data-theme="dark"] .nfc-chip.on { background: var(--brand-soft); border-color: #1f443a; color: #8fe8d0; }
+html[data-theme="dark"] .nfc-card { background: linear-gradient(150deg, #14302a, #101d19); border-color: #26352f; }
+html[data-theme="dark"] .nfc-card-ic { background: #16211e; border-color: #26352f; color: #6fe0c4; }
+html[data-theme="dark"] .nfc-card-k { color: #9fb0aa; }
+
+/* شارة NFC + تباين الشارات جوه كارت الكارت الجديد */
+.badge-nfc { background: var(--brand-soft); color: var(--brand2); letter-spacing: 0.4px; }
+html[data-theme="dark"] .badge-nfc { background: #12322b; color: #8fe8d0; }
+html[data-theme="dark"] .badge-ok { color: #8fe8d0; }

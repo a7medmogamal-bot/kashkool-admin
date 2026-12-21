@@ -21,6 +21,7 @@ export function parseRoute() {
   if (parts[0] === "groups") return { name: "groups" };
   if (parts[0] === "students") return { name: "students" };
   if (parts[0] === "enroll") return { name: "enroll", gid: parts[1] || "" };
+  if (parts[0] === "nfc") return { name: "nfc" };
   if (parts[0] === "settings") return { name: "settings" };
   if (parts[0] === "g" && parts[1]) return { name: "group", gid: parts[1], tab: parts[2] || "students" };
   return { name: "home" };
