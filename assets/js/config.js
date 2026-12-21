@@ -6,15 +6,16 @@
 export const APP_NAME = "كشكول";
 export const APP_TAGLINE = "حضور ومجاميع وفلوس في مكان واحد";
 
-// إعدادات Firebase (تطلع من مشروع Firebase: Project settings ← Your apps ← Web)
-// لحد ما تتظبط، النظام بيشتغل بنسخة تجريبية فيها بيانات وهمية عشان تشوف الشكل.
+// إعدادات Firebase (مشروع كشكول)
+// دي بيانات عامة بتتقرا في المتصفح عادي، والأمان كله في firestore.rules
 export const FIREBASE_CONFIG = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT.firebaseapp.com",
-  projectId: "PASTE_PROJECT",
-  storageBucket: "PASTE_PROJECT.appspot.com",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID",
+  apiKey: "AIzaSyCENdxM4Yqcn2lQvRmYk2JQBi0e44Ix1wI",
+  authDomain: "kashkoolsystem.firebaseapp.com",
+  projectId: "kashkoolsystem",
+  storageBucket: "kashkoolsystem.firebasestorage.app",
+  messagingSenderId: "1077650804840",
+  appId: "1:1077650804840:web:b2c3428819db759dc9abdd",
+  measurementId: "G-YGGJYLQLQ8",
 };
 
 export const isConfigured = () =>
