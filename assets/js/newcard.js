@@ -4,7 +4,7 @@
    اللي بتفتح لوحدها لما تلمس كارت جديد وانت في أي شاشة.
    ============================================================ */
 import { h, icon, toast, sound, dropdown, confirmBox, sheet } from "./ui.js";
-import { store } from "./store.js";
+import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { avatarOf, cardBadge } from "./shared.js";
 import { normalize } from "./arabic.js";
@@ -195,7 +195,8 @@ export function cardPanel(opts = {}) {
       if (onDone) onDone({ student: st, cardId: card });
     } catch (e) {
       saveBtn.disabled = false;
-      toast("مقدرتش أحفظ", { type: "err", sub: "جرّب تاني" });
+      const info = saveErrorInfo(e);
+      toast(info.title, { type: "err", sub: info.sub, ms: 7000 });
     }
   }
   saveBtn.addEventListener("click", save);

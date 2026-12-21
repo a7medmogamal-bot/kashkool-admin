@@ -1,6 +1,6 @@
 /* النوافذ: بيانات الطالب، المجموعة، الامتحان، رسالة الغياب، البحث الذكي */
 import { h, icon, sheet, confirmBox, toast, dropdown, money, waLink, copyText, fmtDayFull, fmtMonth, dayKey, monthKey, sound, initials } from "./ui.js";
-import { store } from "./store.js";
+import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { avatarOf, cardBadge, absenceText } from "./shared.js";
 import { searchStudents, learnedMapFor, rememberPick } from "./arabic.js";
@@ -100,7 +100,8 @@ export function studentForm(gid, student = null) {
       refresh();
     } catch (e) {
       save.disabled = false;
-      toast("مقدرتش أحفظ", { type: "err", sub: "جرّب تاني" });
+      const info = saveErrorInfo(e);
+      toast(info.title, { type: "err", sub: info.sub, ms: 7000 });
     }
   });
   return s;
@@ -234,7 +235,8 @@ export function groupForm(group = null) {
       toast(group ? "تم الحفظ" : "تمت إضافة المجموعة", { sub: data.name });
     } catch (e) {
       save.disabled = false;
-      toast("مقدرتش أحفظ", { type: "err" });
+      const info = saveErrorInfo(e);
+      toast(info.title, { type: "err", sub: info.sub, ms: 7000 });
     }
   });
   return s;

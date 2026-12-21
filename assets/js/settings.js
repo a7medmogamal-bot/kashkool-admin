@@ -1,6 +1,6 @@
 /* الإعدادات */
 import { h, icon, toast, dropdown, applyPrefs, downloadFile, sound, fmtTime, dayKey } from "./ui.js";
-import { store } from "./store.js";
+import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { APP_NAME } from "./config.js";
 
@@ -9,7 +9,7 @@ const P = () => S.settings || {};
 async function patch(p) {
   S.settings = { ...P(), ...p };
   applyPrefs(S.settings);
-  try { await store.saveSettings(p); } catch (e) { toast("مقدرتش أحفظ الإعداد", { type: "err" }); }
+  try { await store.saveSettings(p); } catch (e) { const info = saveErrorInfo(e); toast(info.title, { type: "err", sub: info.sub, ms: 7000 }); }
 }
 
 function row(title, sub, control) {
@@ -76,7 +76,7 @@ export function viewSettings() {
     const data = { name: nameEl.value.trim(), centerName: centerEl.value.trim() };
     S.profile = { ...S.profile, ...data };
     try { await store.setProfile(data); toast("اتحفظ", { sub: "اسم السنتر بيظهر في رسايل ولي الأمر", ms: 1600 }); refresh(); }
-    catch (e) { toast("مقدرتش أحفظ", { type: "err" }); }
+    catch (e) { const info = saveErrorInfo(e); toast(info.title, { type: "err", sub: info.sub, ms: 7000 }); }
   };
   nameEl.addEventListener("change", saveProfile);
   centerEl.addEventListener("change", saveProfile);

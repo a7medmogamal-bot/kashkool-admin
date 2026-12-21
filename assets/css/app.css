@@ -731,3 +731,14 @@ html[data-theme="dark"] .badge-ok { color: #8fe8d0; }
   .nfc-chip .lbl-short { display: inline; }
   .nfc-chip { padding: 0 11px; }
 }
+
+/* ---------- سبب فشل الدخول + اللي داخل دلوقتي ---------- */
+.login-err { display: none; margin-top: 14px; border-radius: 14px; padding: 12px 14px; background: var(--danger-soft); color: var(--danger); font-size: 13px; line-height: 1.75; text-align: start; }
+.login-err b { display: block; font-size: 14px; margin-bottom: 3px; }
+.user-chip { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 10px 0 12px; border-radius: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); font-weight: 700; font-size: 13px; flex: 0 0 auto; }
+.user-chip:hover { border-color: #bcd8d0; }
+.user-chip .uc-dot { width: 8px; height: 8px; border-radius: 50%; background: #17977a; box-shadow: 0 0 0 3px rgba(23, 151, 122, 0.16); }
+.user-chip .uc-av { width: 26px; height: 26px; border-radius: 9px; background: var(--brand-soft); color: var(--brand2); display: grid; place-items: center; font-size: 11.5px; font-weight: 800; }
+html[data-theme="dark"] .user-chip { background: #16211e; border-color: var(--line); color: var(--ink2); }
+html[data-theme="dark"] .user-chip .uc-av { background: #12322b; color: #7fe3c9; }
+@media (max-width: 780px) { .user-chip .uc-name { display: none; } .user-chip { padding: 0 8px; } }

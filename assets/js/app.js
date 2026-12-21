@@ -1,6 +1,6 @@
 /* نقطة البداية: الدخول، الهيكل، التوجيه */
 import { APP_NAME, APP_TAGLINE } from "./config.js";
-import { store, state } from "./store.js";
+import { store, state, describeAuthError } from "./store.js";
 import { h, icon, toast, sound, initials, fmtDayFull, dayKey, sheet, confirmBox } from "./ui.js";
 import { S, parseRoute, setRenderer, refresh, go } from "./state.js";
 import { viewHome, viewGroups, viewStudents } from "./views.js";
@@ -22,6 +22,13 @@ function renderLogin() {
     h("span", { class: "ic", html: '<svg viewBox="0 0 24 24"><path fill="#4285F4" d="M21.6 12.2c0-.7-.06-1.4-.18-2.1H12v3.9h5.4a4.7 4.7 0 0 1-2 3.1v2.6h3.2c1.9-1.7 3-4.3 3-7.5Z"/><path fill="#34A853" d="M12 22c2.7 0 4.9-.9 6.6-2.3l-3.2-2.6c-.9.6-2 1-3.4 1a5.9 5.9 0 0 1-5.6-4.1H3.1v2.7A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 14a6 6 0 0 1 0-3.9V7.4H3.1a10 10 0 0 0 0 9.2L6.4 14Z"/><path fill="#EA4335" d="M12 6a5.4 5.4 0 0 1 3.8 1.5l2.8-2.8A9.6 9.6 0 0 0 12 2a10 10 0 0 0-8.9 5.4l3.3 2.7A5.9 5.9 0 0 1 12 6Z"/></svg>' }),
     "الدخول بحساب جوجل"
   );
+  const errBox = h("div", { class: "login-err" });
+  const showErr = (info) => {
+    if (!info) { errBox.style.display = "none"; errBox.innerHTML = ""; return; }
+    errBox.innerHTML = "";
+    errBox.append(h("b", {}, info.title), h("span", {}, info.sub));
+    errBox.style.display = "block";
+  };
   const card = h("div", { class: "login-card" },
     h("div", { class: "login-mark" },
       h("img", { class: "lg-light", src: "assets/kashkool-mark-on-light.svg", alt: APP_NAME }),
@@ -30,6 +37,7 @@ function renderLogin() {
     h("h1", {}, APP_NAME),
     h("p", { class: "tag" }, APP_TAGLINE),
     btn,
+    errBox,
     h("div", { class: "login-feats" },
       ...[["users", "كل مجموعة في مكانها، وطلابها وحضورها وفلوسها"], ["card", "حضور بالكارت على الباب، من غير كاميرا"], ["sparkle", "تلاقي أي طالب بمجرد ما تكتب اسمه"]].map(([ic, txt]) =>
         h("div", { class: "login-feat" }, icon(ic), txt))
@@ -38,7 +46,11 @@ function renderLogin() {
     store.mode === "demo" ? h("p", { class: "login-note", style: { color: "#b7791f" } }, "نسخة تجريبية للعرض — البيانات وهمية.") : null
   );
 
+  if (store.authError) showErr(describeAuthError(store.authError));
+
   btn.addEventListener("click", async () => {
+    store.clearAuthError();
+    showErr(null);
     btn.disabled = true;
     btn.textContent = "بيدخل…";
     try {
@@ -47,13 +59,16 @@ function renderLogin() {
         S.profile = null;
         buildShell();
         render();
-      } else {
-        btn.disabled = false;
+        return;
       }
+      btn.disabled = false;
+      btn.textContent = "الدخول بحساب جوجل";
     } catch (e) {
       btn.disabled = false;
-      renderLogin();
-      toast("مقدرتش أدخلك", { type: "err", sub: "جرّب تاني" });
+      btn.textContent = "الدخول بحساب جوجل";
+      const info = describeAuthError(e);
+      showErr(info);
+      toast(info.title, { type: "err", sub: info.sub, ms: 7000 });
     }
   });
 
@@ -80,16 +95,18 @@ function buildShell() {
   const hamb = h("button", { class: "hamb", type: "button", "aria-label": "القايمة", html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>' });
   hamb.addEventListener("click", () => document.body.classList.toggle("nav-open"));
 
+  const userChip = h("button", { class: "user-chip", type: "button", title: "الحساب", on: { click: () => accountSheet() } });
   const topbar = h("div", { class: "topbar" },
     hamb,
     h("div", { class: "grow" }, titleEl, subEl),
-    actions
+    actions,
+    userChip
   );
   const content = h("div", { class: "content" });
   const fab = h("button", { class: "ai-fab", type: "button", "aria-label": "بحث ذكي", on: { click: () => openAiSearch() } }, icon("sparkle"));
 
   root.append(h("div", { class: "app" }, sidebar, h("div", { class: "main" }, topbar, content)), fab);
-  shellRefs = { sidebar, sideScroll, foot, titleEl, subEl, actions, content };
+  shellRefs = { sidebar, sideScroll, foot, titleEl, subEl, actions, content, userChip };
   paintSidebar();
   paintTopbar();
 }
@@ -161,6 +178,20 @@ function paintTopbar() {
   shellRefs.titleEl.textContent = title;
   shellRefs.subEl.textContent = sub;
 
+  const u = store.user || {};
+  const pr = S.profile || {};
+  const who = pr.name || u.name || "المستر";
+  const chip = shellRefs.userChip;
+  if (chip) {
+    chip.innerHTML = "";
+    chip.append(
+      h("span", { class: "uc-dot" }),
+      h("span", { class: "uc-name" }, who),
+      h("span", { class: "uc-av" }, initials(who))
+    );
+    chip.title = store.mode === "demo" ? "نسخة تجريبية" : (u.email ? "داخل بحساب: " + u.email : "داخل بحساب جوجل");
+  }
+
   shellRefs.actions.innerHTML = "";
   shellRefs.actions.append(
     nfcChipNode(),
@@ -186,6 +217,7 @@ async function viewFor(r) {
 
 async function render() {
   if (!shellRefs) return;
+  if (store.mode === "live" && !store.user) { shellRefs = null; root.innerHTML = ""; renderLogin(); return; }
   S.route = parseRoute();
   setPageCardHandler(null);
   setPageNfcListener(null);

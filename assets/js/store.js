@@ -411,31 +411,71 @@ const metaDoc = () => fb.fs.doc(fb.db, "users", uid(), "meta", "door");
 const userDoc = () => fb.fs.doc(fb.db, "users", uid());
 const settingsDoc = () => fb.fs.doc(fb.db, "users", uid(), "meta", "settings");
 
-function friendly(err) {
-  const code = (err && (err.code || err.message)) || "";
-  if (/permission|insufficient/i.test(code)) return "مش مسموح بالحفظ دلوقتي. جرّب تاني بعد شوية.";
-  if (/network|unavailable|offline/i.test(code)) return "النت واقف شوية. جرّب تاني.";
-  return "حصلت مشكلة ومحصلش حفظ. جرّب تاني.";
+/* سبب فشل الحفظ: مش داخل، ولا القواعد مش منشورة، ولا النت قطع، ولا حاجة تانية */
+export function saveErrorInfo(err) {
+  const code = String((err && (err.code || err.message)) || "").trim();
+  const signedIn = fb && fb.auth ? !!fb.auth.currentUser : true;
+  if (/permission-denied|insufficient|unauthenticated|unauthorized/i.test(code)) {
+    if (!signedIn) {
+      return { kind: "auth", title: "مش مسجل دخول", sub: "سجّل دخول بحساب جوجل الأول، وبعد كده جرّب تحفظ تاني." };
+    }
+    return { kind: "rules", title: "مش مسموح بالحفظ", sub: "قواعد الأمان في Firebase لسه مش منشورة. افتح Firestore ثم تبويب Rules، الصق القواعد، واضغط Publish." };
+  }
+  if (/unavailable|network|offline|deadline|timeout|connection|disconnect/i.test(code)) {
+    return { kind: "network", title: "النت قطع", sub: "الحفظ ماحصلش. اتأكد من الاتصال بالنت وجرّب تاني." };
+  }
+  return { kind: "other", title: "الحفظ ماحصلش", sub: "جرّب تاني. لو المشكلة فضلت، ابعت الكود ده: " + (code || "مش معروف") };
 }
-export const friendlyError = friendly;
+export const friendlyError = (err) => saveErrorInfo(err).title;
+
+/* سبب فشل الدخول، بالعربي، عشان المستر يعرف يعمل إيه */
+let lastAuthError = null;
+export function describeAuthError(err) {
+  const code = String((err && (err.code || err.message)) || "").trim();
+  if (/configuration-not-found|operation-not-allowed|admin-restricted/i.test(code))
+    return { kind: "google-off", title: "الدخول بجوجل مش متفعّل", sub: "من Firebase ثم Authentication ثم Sign-in method ثم Google ثم Enable" };
+  if (/unauthorized-domain|invalid-continue-uri/i.test(code))
+    return { kind: "domain", title: "الدومين ده مش مسموح", sub: "من Firebase ثم Authentication ثم Settings ثم Authorized domains ثم Add domain" };
+  if (/popup-blocked/i.test(code))
+    return { kind: "popup", title: "المتصفح منع نافذة الدخول", sub: "اسمح بالنوافذ المنبثقة، أو افتح الموقع في كروم أو سفاري" };
+  if (/popup-closed-by-user|cancelled-popup-request/i.test(code))
+    return { kind: "cancelled", title: "مكملتش الدخول", sub: "قفلت نافذة جوجل قبل ما تختار حسابك. جرّب تاني" };
+  if (/account-exists-with-different-credential/i.test(code))
+    return { kind: "other-account", title: "الإيميل ده متسجل بطريقة تانية", sub: "جرّب تدخل بحساب جوجل اللي عليه بياناتك." };
+  if (/network-request-failed|timeout|unavailable|offline/i.test(code))
+    return { kind: "network", title: "النت قطع", sub: "الدخول ماحصلش. اتأكد من الاتصال بالنت وجرّب تاني" };
+  return { kind: "other", title: "الدخول ماحصلش", sub: "جرّب تاني. لو المشكلة فضلت، ابعت الكود ده: " + (code || "مش معروف") };
+}
 
 const liveApi = {
   async signIn() {
     const provider = new fb.authMod.GoogleAuthProvider();
+    lastAuthError = null;
     try {
       const res = await fb.authMod.signInWithPopup(fb.auth, provider);
       await ensureUserDoc(res.user);
       return res.user;
     } catch (e) {
-      if (/popup|blocked|cancelled/i.test(String(e.code || ""))) {
-        await fb.authMod.signInWithRedirect(fb.auth, provider);
-        return null;
+      const code = String((e && e.code) || "");
+      // المتصفح منع النافذة (أو مش بيدعمها زي متصفح واتساب): بنحول على صفحة جوجل بدلها
+      if (/popup-blocked|operation-not-supported|web-storage-unsupported/i.test(code)) {
+        try {
+          await fb.authMod.signInWithRedirect(fb.auth, provider);
+          return null;
+        } catch (e2) { lastAuthError = e2; throw e2; }
       }
+      lastAuthError = e;
       throw e;
     }
   },
   async signOut() { await fb.authMod.signOut(fb.auth); state.user = null; },
   async restore() {
+    // لو رجعنا من صفحة جوجل وفيه خطأ، لازم يتقال للمستر بدل ما الشاشة ترجع ساكتة
+    try {
+      await fb.authMod.getRedirectResult(fb.auth);
+    } catch (e) {
+      lastAuthError = e;
+    }
     return new Promise((resolve) => {
       fb.authMod.onAuthStateChanged(fb.auth, async (u) => {
         if (u) { await ensureUserDoc(u); state.user = { uid: u.uid, name: u.displayName || "", email: u.email || "", photo: u.photoURL || "" }; }
@@ -658,6 +698,8 @@ let api = demoApi;
 export const store = {
   get mode() { return state.mode; },
   get user() { return state.user; },
+  get authError() { return lastAuthError; },
+  clearAuthError() { lastAuthError = null; },
   async init() {
     const params = new URLSearchParams(location.search);
     if (isConfigured() && !params.has("demo")) {
