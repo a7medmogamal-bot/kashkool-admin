@@ -397,7 +397,16 @@ async function initFirebase() {
   const fs = await import(`${SDK}/firebase-firestore.js`);
   const app = appMod.initializeApp(FIREBASE_CONFIG);
   const auth = authMod.getAuth(app);
-  const db = fs.getFirestore(app);
+  // كاش محلي على الموبايل: القراية بتيجي منه، والكتابة بتستنى النت لو قطع
+  let db;
+  try {
+    db = fs.initializeFirestore(app, {
+      localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
+    });
+  } catch (e) {
+    console.warn("local cache off", e);
+    db = fs.getFirestore(app);
+  }
   await authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => {});
   fb = { app, auth, db, authMod, fs };
   return fb;
