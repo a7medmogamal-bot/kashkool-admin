@@ -1,8 +1,9 @@
 /* الإعدادات */
-import { h, icon, toast, dropdown, applyPrefs, downloadFile, sound, fmtTime, dayKey } from "./ui.js";
+import { h, icon, toast, dropdown, applyPrefs, downloadFile, sound, fmtTime, dayKey, latinDigits } from "./ui.js";
 import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { APP_NAME } from "./config.js";
+import { toLatinDigits } from "./arabic.js";
 
 const P = () => S.settings || {};
 
@@ -127,8 +128,8 @@ export function viewSettings() {
   const timeBox = h("div", { id: "closeTimeBox", class: (p.closeTime && p.closeTime !== "00:00") ? "" : "hidden", style: { marginTop: "10px" } }, timeEl);
   timeEl.addEventListener("change", () => patch({ closeTime: timeEl.value || "00:00" }));
 
-  const lateEl = h("input", { class: "input set-input", type: "number", min: "0", max: "120", value: String(p.lateMinutes ?? 10) });
-  lateEl.addEventListener("change", () => patch({ lateMinutes: Math.max(0, Number(lateEl.value) || 0) }));
+  const lateEl = latinDigits(h("input", { class: "input set-input", type: "number", min: "0", max: "120", value: String(p.lateMinutes ?? 10) }));
+  lateEl.addEventListener("change", () => patch({ lateMinutes: Math.max(0, Number(toLatinDigits(lateEl.value)) || 0) }));
 
   wrap.append(
     h("div", { class: "card set-card" },

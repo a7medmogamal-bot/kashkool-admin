@@ -1,9 +1,9 @@
 /* النوافذ: بيانات الطالب، المجموعة، الامتحان، رسالة الغياب، البحث الذكي */
-import { h, icon, sheet, confirmBox, toast, dropdown, money, waLink, copyText, fmtDayFull, fmtMonth, dayKey, monthKey, sound, initials } from "./ui.js";
+import { h, icon, sheet, confirmBox, toast, dropdown, money, waLink, copyText, fmtDayFull, fmtMonth, dayKey, monthKey, sound, initials, latinDigits } from "./ui.js";
 import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { avatarOf, cardBadge, absenceText } from "./shared.js";
-import { searchStudents, learnedMapFor, rememberPick } from "./arabic.js";
+import { searchStudents, learnedMapFor, rememberPick, toLatinDigits } from "./arabic.js";
 import { APP_NAME } from "./config.js";
 
 const field = (label, input, opts = {}) =>
@@ -28,6 +28,7 @@ export function studentForm(gid, student = null) {
   const phone2El = input({ placeholder: "لو فيه رقم تاني", value: student ? student.parentPhone2 || "" : "", inputmode: "tel", dir: "ltr" });
   const placeEl = input({ placeholder: "مثال: سموحة", value: student ? student.residence || "" : "" });
   const notesEl = h("textarea", { class: "textarea", placeholder: "أي حاجة تحب تفتكرها عنه" }, student ? student.notes || "" : "");
+  [codeEl, phoneEl, phone2El].forEach(latinDigits);
 
   const errName = h("div", { class: "field-err" });
   const errCode = h("div", { class: "field-err" });
@@ -79,9 +80,9 @@ export function studentForm(gid, student = null) {
 
     const data = {
       name: nameEl.value.trim(),
-      code: codeEl.value.trim(),
-      parentPhone: phoneEl.value.trim(),
-      parentPhone2: phoneEl.value.trim(),
+      code: toLatinDigits(codeEl.value).trim(),
+      parentPhone: toLatinDigits(phoneEl.value).trim(),
+      parentPhone2: toLatinDigits(phone2El.value).trim(),
       gender,
       residence: placeEl.value.trim(),
       notes: notesEl.value.trim(),
@@ -207,7 +208,7 @@ export function groupForm(group = null) {
   const nameEl = input({ placeholder: "مثال: تانية ثانوي", value: group ? group.name : "" });
   const daysEl = input({ placeholder: "مثال: السبت والثلاث", value: group ? group.days || "" : "" });
   const timeEl = input({ placeholder: "مثال: 5 العصر", value: group ? group.time || "" : "" });
-  const feeEl = input({ placeholder: "250", value: group && group.fee ? group.fee : "", inputmode: "numeric" });
+  const feeEl = latinDigits(input({ placeholder: "250", value: group && group.fee ? group.fee : "", inputmode: "numeric" }));
   const noteEl = input({ placeholder: "اختياري", value: group ? group.note || "" : "" });
   const err = h("div", { class: "field-err" });
 
@@ -228,7 +229,7 @@ export function groupForm(group = null) {
     err.textContent = "";
     nameEl.classList.remove("err");
     if (!nameEl.value.trim()) { err.textContent = "اكتب اسم المجموعة"; nameEl.classList.add("err"); return; }
-    const data = { name: nameEl.value.trim(), days: daysEl.value.trim(), time: timeEl.value.trim(), fee: Number(feeEl.value) || 0, note: noteEl.value.trim() };
+    const data = { name: nameEl.value.trim(), days: daysEl.value.trim(), time: timeEl.value.trim(), fee: Number(toLatinDigits(feeEl.value)) || 0, note: noteEl.value.trim() };
     save.disabled = true;
     try {
       if (group) await store.updateGroup(group.id, data);
@@ -269,9 +270,9 @@ export function examSheet(group, exam, students) {
     );
     const rows = students.map((st) => {
       const val = typeof marks[st.id] === "number" ? marks[st.id] : "";
-      const inp = h("input", { class: "mark-input", inputmode: "numeric", value: val, placeholder: "—" });
+      const inp = latinDigits(h("input", { class: "mark-input", inputmode: "numeric", value: val, placeholder: "—" }));
       inp.addEventListener("change", async () => {
-        const v = inp.value.trim();
+        const v = toLatinDigits(inp.value).trim();
         if (v !== "" && (isNaN(Number(v)) || Number(v) < 0 || Number(v) > exam.max)) {
           toast("الدرجة أكبر من " + exam.max, { type: "warn" });
           inp.value = val;
@@ -292,7 +293,7 @@ export function examSheet(group, exam, students) {
     body.append(h("div", { class: "list" }, ...rows));
   } else {
     const titleEl = input({ placeholder: "مثال: امتحان الباب التاني" });
-    const maxEl = input({ placeholder: "20", inputmode: "numeric" });
+    const maxEl = latinDigits(input({ placeholder: "20", inputmode: "numeric" }));
     const dateEl = input({ type: "date", value: dayKey() });
     const err = h("div", { class: "field-err" });
     body.append(
@@ -303,7 +304,7 @@ export function examSheet(group, exam, students) {
       ),
       h("button", { class: "btn btn-primary", type: "button", on: { click: async () => {
         if (!titleEl.value.trim()) { err.textContent = "اكتب اسم الامتحان"; return; }
-        const e = await store.createExam(group.id, { title: titleEl.value.trim(), max: Number(maxEl.value) || 20, date: dateEl.value });
+        const e = await store.createExam(group.id, { title: titleEl.value.trim(), max: Number(toLatinDigits(maxEl.value)) || 20, date: dateEl.value });
         s.close();
         refresh();
         toast("تم عمل الامتحان", { sub: e.title });
@@ -358,7 +359,7 @@ export async function openAiSearch(initial = "") {
   let students = [];
   try { students = await store.listAllStudents(); } catch { students = []; }
 
-  const inputEl = h("input", { class: "ai-input", placeholder: "اكتب اسم الطالب، الكود، أو رقم ولي الأمر…", value: initial, autocomplete: "off" });
+  const inputEl = latinDigits(h("input", { class: "ai-input", placeholder: "اكتب اسم الطالب، الكود، أو رقم ولي الأمر…", value: initial, autocomplete: "off" }));
   const results = h("div", { class: "ai-results" });
   const hint = h("div", { class: "ai-hint" }, "بيدور في كل المجاميع، ومش مهم تكتب الاسم مظبوط.");
 

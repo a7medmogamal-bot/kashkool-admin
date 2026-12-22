@@ -1,12 +1,13 @@
 /* صفحة تسجيل الكروت — كارت واحد، وكل حاجة بتتبع الكارت:
    كارت جديد → طالب جديد أو طالب موجود.
    كارت متسجل → صاحبه مين، ومن هنا تغيّره أو تشيله. */
-import { h, icon, toast, sound, confirmBox } from "./ui.js";
+import { h, icon, toast, sound, confirmBox, latinDigits } from "./ui.js";
 import { store } from "./store.js";
 import { S, go } from "./state.js";
 import { emptyState } from "./shared.js";
 import { studentSheet } from "./modals.js";
 import { cardLabel, cardPanel } from "./newcard.js";
+import { toLatinDigits } from "./arabic.js";
 import { nfc, nfcSupported, startNfc, stopNfc, setPageCardHandler, setPageNfcListener, dispatch } from "./nfc.js";
 
 const recentAdded = [];
@@ -35,7 +36,7 @@ export async function viewEnroll(gid) {
   const hintEl = h("div", { class: "scan-hint" }, "حط الكارت على ضهر الموبايل");
   const powerLabel = h("span", {});
   const powerBtn = h("button", { class: "btn btn-primary", type: "button" }, powerLabel);
-  const manualEl = h("input", { class: "input", placeholder: "رقم الكارت المطبوع", dir: "ltr", style: { textAlign: "center", maxWidth: "220px" } });
+  const manualEl = latinDigits(h("input", { class: "input", placeholder: "رقم الكارت المطبوع", dir: "ltr", style: { textAlign: "center", maxWidth: "220px" } }));
   const manualBtn = h("button", { class: "btn btn-ghost", type: "button" }, "سجّل");
 
   const scanner = h("div", { class: "scanner" },
@@ -167,7 +168,7 @@ export async function viewEnroll(gid) {
 
   /* ---------- اللي بيحصل لما كارت يتقرأ ---------- */
   async function handleRead(rawId) {
-    const cardId = String(rawId || "").trim().toUpperCase();
+    const cardId = toLatinDigits(rawId).trim().toUpperCase();
     if (!cardId) return;
 
     if (pending) { await bindTo(pending, cardId); return; }

@@ -22,7 +22,17 @@ export function normalize(input) {
 }
 
 export const tokens = (s) => normalize(s).split(" ").filter(Boolean);
-export const digits = (s) => String(s || "").replace(/\D+/g, "");
+/* الأرقام العربي (٠-٩) والفارسي (۰-۹) → أرقام لاتينية، والفاصلة العشرية والآلاف عربية */
+const AR_DIGITS = /[\u0660-\u0669]/g;
+const FA_DIGITS = /[\u06F0-\u06F9]/g;
+export const toLatinDigits = (s) =>
+  String(s === null || s === undefined ? "" : s)
+    .replace(AR_DIGITS, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(FA_DIGITS, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/\u066B/g, ".")
+    .replace(/\u066C/g, "");
+
+export const digits = (s) => toLatinDigits(s).replace(/\D+/g, "");
 
 export function lev(a, b) {
   if (a === b) return 0;

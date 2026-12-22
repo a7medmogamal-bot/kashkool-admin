@@ -2,6 +2,8 @@
    واجهة مشتركة: عناصر، رسائل، أصوات، أيقونات
    ============================================================ */
 
+import { toLatinDigits } from "./arabic.js";
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -157,6 +159,23 @@ const PREFS_KEY = "rasd.prefs.v1";
 export function cachedPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch { return {}; }
 }
+/* خانة أرقام: أي رقم عربي بيتحول لاتيني أول ما يتكتب، فاللي بيتحفظ لاتيني دايمًا */
+export function latinDigits(el) {
+  if (!el || el.__latinDigits) return el;
+  el.__latinDigits = true;
+  el.addEventListener("input", () => {
+    const before = el.value;
+    const fixed = toLatinDigits(before);
+    if (fixed === before) return;
+    const at = el.selectionStart === null || el.selectionStart === undefined
+      ? fixed.length
+      : Math.max(0, el.selectionStart - (before.length - fixed.length));
+    el.value = fixed;
+    try { el.setSelectionRange(at, at); } catch {}
+  });
+  return el;
+}
+
 export function applyPrefs(p) {
   p = p || {};
   const theme = p.theme === "dark" ? "dark" : "light";

@@ -1,5 +1,5 @@
 /* الشاشات: الرئيسية، المجاميع، كل الطلاب */
-import { h, icon, toast, money, fmtDayFull, dayKey, monthKey, confirmBox, fmtTime } from "./ui.js";
+import { h, icon, toast, money, fmtDayFull, dayKey, monthKey, confirmBox, fmtTime, latinDigits } from "./ui.js";
 import { store } from "./store.js";
 import { S, go, refresh } from "./state.js";
 import { statTile, emptyState, groupLine, studentRow, listHead, avatarOf, cardBadge } from "./shared.js";
@@ -172,7 +172,7 @@ export async function viewStudents() {
     list.append(box);
   }
 
-  const searchEl = h("input", { class: "input", placeholder: "دوّر بالاسم أو الكود أو التليفون", style: { maxWidth: "320px" } });
+  const searchEl = latinDigits(h("input", { class: "input", placeholder: "دوّر بالاسم أو الكود أو التليفون", style: { maxWidth: "320px" } }));
   searchEl.addEventListener("input", () => { q = searchEl.value.trim(); paint(); });
 
   const chips = h("div", { class: "row gap8 wrap", style: { margin: "14px 0" } },

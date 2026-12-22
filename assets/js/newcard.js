@@ -3,11 +3,11 @@
    نفس اللوحة بتتستخدم في صفحة «تسجيل الكروت» وفي النافذة
    اللي بتفتح لوحدها لما تلمس كارت جديد وانت في أي شاشة.
    ============================================================ */
-import { h, icon, toast, sound, dropdown, confirmBox, sheet } from "./ui.js";
+import { h, icon, toast, sound, dropdown, confirmBox, sheet, latinDigits } from "./ui.js";
 import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { avatarOf, cardBadge } from "./shared.js";
-import { normalize } from "./arabic.js";
+import { normalize, toLatinDigits } from "./arabic.js";
 
 /* الكارت بيتعرض مجموعات مجموعات عشان يتقري بالعين */
 export const cardLabel = (id) => String(id || "").toUpperCase().replace(/(.{4})(?=.)/g, "$1 ");
@@ -61,8 +61,8 @@ export function cardPanel(opts = {}) {
 
   /* ---------- طالب جديد ---------- */
   const nameEl = h("input", { class: "input", placeholder: "اسم الطالب بالكامل" });
-  const codeEl = h("input", { class: "input", placeholder: "مثال: 1042", inputmode: "numeric" });
-  const phoneEl = h("input", { class: "input", placeholder: "01xxxxxxxxx", inputmode: "tel", dir: "ltr" });
+  const codeEl = latinDigits(h("input", { class: "input", placeholder: "مثال: 1042", inputmode: "numeric" }));
+  const phoneEl = latinDigits(h("input", { class: "input", placeholder: "01xxxxxxxxx", inputmode: "tel", dir: "ltr" }));
   const placeEl = h("input", { class: "input", placeholder: "مثال: سموحة" });
 
   const errName = h("div", { class: "field-err" });
@@ -173,8 +173,8 @@ export function cardPanel(opts = {}) {
 
     const data = {
       name: nameEl.value.trim(),
-      code: codeEl.value.trim(),
-      parentPhone: phoneEl.value.trim(),
+      code: toLatinDigits(codeEl.value).trim(),
+      parentPhone: toLatinDigits(phoneEl.value).trim(),
       residence: placeEl.value.trim(),
       cardId: card,
     };
