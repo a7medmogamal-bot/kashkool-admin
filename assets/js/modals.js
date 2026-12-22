@@ -86,6 +86,10 @@ export function studentForm(gid, student = null) {
       residence: placeEl.value.trim(),
       notes: notesEl.value.trim(),
     };
+    if (!editing && !groupId) {
+      toast("محتاج مجموعة الأول", { type: "warn", sub: "اعمل مجموعة من القايمة الجانبية، وبعدين ضيف الطالب جوّاها" });
+      return;
+    }
     save.disabled = true;
     try {
       if (editing) {

@@ -1,6 +1,6 @@
 /* نقطة البداية: الدخول، الهيكل، التوجيه */
 import { APP_NAME, APP_TAGLINE } from "./config.js";
-import { store, state, describeAuthError } from "./store.js";
+import { store, state, describeAuthError, saveErrorInfo } from "./store.js";
 import { h, icon, toast, sound, initials, fmtDayFull, dayKey, sheet, confirmBox, mountFallbackBar } from "./ui.js";
 import { S, parseRoute, setRenderer, refresh, go } from "./state.js";
 import { viewHome, viewGroups, viewStudents } from "./views.js";
@@ -226,7 +226,7 @@ async function render() {
     if (!S.profile) S.profile = await store.getProfile().catch(() => ({ name: (store.user && store.user.name) || "", email: (store.user && store.user.email) || "" }));
     if (!S.settings) S.settings = await store.getSettings().catch(() => ({}));
     applyPrefs(S.settings);
-    if (!S.groups.length) S.groups = await store.listGroups().catch(() => []);
+    if (!S.groups.length) S.groups = await loadGroupsQuiet();
     await autoCloseSessions();
   } catch {}
   paintSidebar();
@@ -247,6 +247,20 @@ async function render() {
   }
   content.innerHTML = "";
   content.append(view);
+}
+
+/* جلب المجاميع: لو فشل، السبب يتقال بالعربي مرة واحدة بدل ما يتبلع */
+let groupsLoadReported = false;
+async function loadGroupsQuiet() {
+  try { return await store.listGroups(); }
+  catch (e) {
+    if (!groupsLoadReported) {
+      groupsLoadReported = true;
+      const info = saveErrorInfo(e);
+      toast(info.title, { type: "err", sub: info.sub, ms: 7000 });
+    }
+    return [];
+  }
 }
 
 /* ==================== تقفيل الحصص ==================== */

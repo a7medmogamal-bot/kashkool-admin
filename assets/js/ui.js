@@ -157,7 +157,8 @@ const PREFS_KEY = "rasd.prefs.v1";
 export function cachedPrefs() {
   try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch { return {}; }
 }
-export function applyPrefs(p = {}) {
+export function applyPrefs(p) {
+  p = p || {};
   const theme = p.theme === "dark" ? "dark" : "light";
   const font = ["small", "normal", "large"].includes(p.fontSize) ? p.fontSize : "normal";
   document.documentElement.dataset.theme = theme;

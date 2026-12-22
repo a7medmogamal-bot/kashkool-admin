@@ -3,6 +3,7 @@
    ============================================================ */
 import { FIREBASE_CONFIG, isConfigured, APP_NAME } from "./config.js";
 import { dayKey, monthKey } from "./ui.js";
+import { need, userPath, groupsPath, groupPath, groupSubPath, cardPath, metaPath } from "./dbpath.js";
 
 const SDK = "https://www.gstatic.com/firebasejs/10.12.2";
 const DEMO_KEY = "rasd.demo.v2";
@@ -402,18 +403,27 @@ async function initFirebase() {
   return fb;
 }
 
-const gcol = (gid) => fb.fs.collection(fb.db, "users", uid(), "groups", gid);
-const scol = (gid) => fb.fs.collection(gcol(gid), "students");
-const sesscol = (gid) => fb.fs.collection(gcol(gid), "sessions");
-const examcol = (gid) => fb.fs.collection(gcol(gid), "exams");
-const cardDoc = (cid) => fb.fs.doc(fb.db, "users", uid(), "cards", cid);
-const metaDoc = () => fb.fs.doc(fb.db, "users", uid(), "meta", "door");
-const userDoc = () => fb.fs.doc(fb.db, "users", uid());
-const settingsDoc = () => fb.fs.doc(fb.db, "users", uid(), "meta", "settings");
+/* كل مسار بيتبني من dbpath.js — مستحيل يدخل فيه جزء ناقص، ولو ناقص بنقول إيه هو بالعربي */
+const groupsCol = () => fb.fs.collection(fb.db, ...groupsPath(uid()));
+const gcol = (gid) => fb.fs.doc(fb.db, ...groupPath(uid(), gid));
+const scol = (gid) => fb.fs.collection(fb.db, ...groupSubPath(uid(), gid, "students"));
+const sesscol = (gid) => fb.fs.collection(fb.db, ...groupSubPath(uid(), gid, "sessions"));
+const examcol = (gid) => fb.fs.collection(fb.db, ...groupSubPath(uid(), gid, "exams"));
+const cardDoc = (cid) => fb.fs.doc(fb.db, ...cardPath(uid(), cid));
+const metaDoc = () => fb.fs.doc(fb.db, ...metaPath(uid(), "door"));
+const userDoc = () => fb.fs.doc(fb.db, ...userPath(uid()));
+const settingsDoc = () => fb.fs.doc(fb.db, ...metaPath(uid(), "settings"));
 
 /* سبب فشل الحفظ: مش داخل، ولا القواعد مش منشورة، ولا النت قطع، ولا حاجة تانية */
 export function saveErrorInfo(err) {
   const code = String((err && (err.code || err.message)) || "").trim();
+  const message = String((err && err.message) || "");
+  if (err) console.error("[kashkool]", err);
+  // بيانات ناقصة: الخطأ نفسه بيقول إيه اللي محتاجينه
+  if (err && (err.code === "missing" || err.name === "MissingValueError")) {
+    const what = (err && err.field) || "بيانات ناقصة";
+    return { kind: "missing", title: "ناقص حاجة قبل الحفظ", sub: `محتاج ${what}. اقفل الرسالة، اكتبها أو اختارها، وجرّب تاني.` };
+  }
   const signedIn = fb && fb.auth ? !!fb.auth.currentUser : true;
   if (/permission-denied|insufficient|unauthenticated|unauthorized/i.test(code)) {
     if (!signedIn) {
@@ -423,6 +433,10 @@ export function saveErrorInfo(err) {
   }
   if (/unavailable|network|offline|deadline|timeout|connection|disconnect/i.test(code)) {
     return { kind: "network", title: "النت قطع", sub: "الحفظ ماحصلش. اتأكد من الاتصال بالنت وجرّب تاني." };
+  }
+  // أي خطأ برمجي (زي Cannot read properties…) بيتقال بالعربي، والتفاصيل بتتسجل في الكونسول بس
+  if (err instanceof TypeError || err instanceof ReferenceError || /cannot read propert|cannot set propert|cannot destructure|is not a function|is not iterable|undefined is not|null is not/i.test(message)) {
+    return { kind: "bug", title: "الحفظ ماحصلش", sub: "في بيانات ناقصة في الشاشة. اقفل الرسالة، اعمل تحديث للصفحة، وجرّب تاني." };
   }
   return { kind: "other", title: "الحفظ ماحصلش", sub: "جرّب تاني. لو المشكلة فضلت، ابعت الكود ده: " + (code || "مش معروف") };
 }
@@ -454,6 +468,9 @@ const liveApi = {
     try {
       const res = await fb.authMod.signInWithPopup(fb.auth, provider);
       await ensureUserDoc(res.user);
+      // بنحط المستخدم في الحالة على طول: مستمع onAuthStateChanged بيوصل متأخر،
+      // ولو استنينا عليه الشاشة بترجع لزرار الدخول بعد ما الدخول ينجح.
+      if (res && res.user) state.user = { uid: res.user.uid, name: res.user.displayName || "", email: res.user.email || "", photo: res.user.photoURL || "" };
       return res.user;
     } catch (e) {
       const code = String((e && e.code) || "");
@@ -491,8 +508,9 @@ const liveApi = {
   async saveSettings(patch) { await fb.fs.setDoc(settingsDoc(), patch, { merge: true }); return patch; },
   async getProfile() {
     const snap = await fb.fs.getDoc(userDoc());
-    const d = snap.data() || {};
-    return { name: d.name || state.user.name, email: d.email || state.user.email, centerName: d.centerName || "" };
+    const d = (snap && snap.exists() ? snap.data() : null) || {};
+    const u = state.user || {};
+    return { name: d.name || u.name || "", email: d.email || u.email || "", centerName: d.centerName || "" };
   },
   async setProfile(patch) {
     await fb.fs.setDoc(userDoc(), patch, { merge: true });
@@ -500,7 +518,7 @@ const liveApi = {
   },
 
   async listGroups() {
-    const snap = await fb.fs.getDocs(fb.fs.query(gcol(), fb.fs.orderBy("createdAt", "asc")));
+    const snap = await fb.fs.getDocs(fb.fs.query(groupsCol(), fb.fs.orderBy("createdAt", "asc")));
     const groups = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     const opens = await this.getOpenSessions().catch(() => []);
     const counts = {};
@@ -517,7 +535,7 @@ const liveApi = {
     return { id: snap.id, ...snap.data(), studentCount: st.size, openSession: opens.find((s) => s.groupId === id) || null };
   },
   async createGroup(data) {
-    const ref = await fb.fs.addDoc(gcol(), {
+    const ref = await fb.fs.addDoc(groupsCol(), {
       name: data.name, days: data.days || "", time: data.time || "",
       fee: Number(data.fee) || 0, note: data.note || "", createdAt: Date.now(),
     });
@@ -543,7 +561,7 @@ const liveApi = {
     return snap.docs.map((d) => ({ id: d.id, groupId, ...d.data() })).sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
   },
   async listAllStudents() {
-    const groups = await fb.fs.getDocs(gcol());
+    const groups = await fb.fs.getDocs(groupsCol());
     const gname = {};
     groups.docs.forEach((d) => (gname[d.id] = d.data().name));
     const out = [];
@@ -565,7 +583,7 @@ const liveApi = {
     return { id: ref.id, groupId, ...payload };
   },
   async updateStudent(groupId, id, patch) {
-    const ref = fb.fs.doc(scol(groupId), id);
+    const ref = fb.fs.doc(scol(groupId), need(id, "الطالب"));
     const before = (await fb.fs.getDoc(ref)).data() || {};
     await fb.fs.updateDoc(ref, patch);
     const cardId = patch.cardId;
@@ -577,7 +595,7 @@ const liveApi = {
     }
   },
   async deleteStudent(groupId, id) {
-    const ref = fb.fs.doc(scol(groupId), id);
+    const ref = fb.fs.doc(scol(groupId), need(id, "الطالب"));
     const d = (await fb.fs.getDoc(ref)).data() || {};
     if (d.cardId) await fb.fs.deleteDoc(cardDoc(d.cardId)).catch(() => {});
     await fb.fs.deleteDoc(ref);
@@ -589,14 +607,14 @@ const liveApi = {
   },
   async claimCard(cardId, info) {
     await fb.fs.setDoc(cardDoc(cardId), { ...info, at: Date.now() });
-    await fb.fs.updateDoc(fb.fs.doc(scol(info.groupId), info.studentId), { cardId });
+    await fb.fs.updateDoc(fb.fs.doc(scol(info.groupId), need(info.studentId, "الطالب")), { cardId });
     return info;
   },
   async releaseCard(cardId) {
     const snap = await fb.fs.getDoc(cardDoc(cardId));
     if (snap.exists()) {
       const c = snap.data();
-      await fb.fs.updateDoc(fb.fs.doc(scol(c.groupId), c.studentId), { cardId: "" }).catch(() => {});
+      await fb.fs.updateDoc(fb.fs.doc(scol(c.groupId), need(c.studentId, "الطالب")), { cardId: "" }).catch(() => {});
     }
     await fb.fs.deleteDoc(cardDoc(cardId)).catch(() => {});
   },
@@ -611,7 +629,7 @@ const liveApi = {
     return { id: ref.id, ...payload };
   },
   async closeSession(groupId, sessionId) {
-    await fb.fs.updateDoc(fb.fs.doc(sesscol(groupId), sessionId), { status: "closed", closedAt: Date.now() });
+    await fb.fs.updateDoc(fb.fs.doc(sesscol(groupId), need(sessionId, "الحصة")), { status: "closed", closedAt: Date.now() });
     const snap = await fb.fs.getDoc(metaDoc());
     if (snap.exists() && snap.data().open && snap.data().open[groupId]) {
       await fb.fs.updateDoc(metaDoc(), { [`open.${groupId}`]: fb.fs.deleteField() });
@@ -623,9 +641,15 @@ const liveApi = {
     const open = snap.data().open || {};
     const out = [];
     for (const [gid, info] of Object.entries(open)) {
-      const s = await fb.fs.getDoc(fb.fs.doc(sesscol(gid), info.sessionId)).catch(() => null);
-      if (s && s.exists() && s.data().status === "open") out.push({ id: s.id, groupId: gid, groupName: s.data().groupName || info.groupName, ...s.data() });
-      else await fb.fs.updateDoc(metaDoc(), { [`open.${gid}`]: fb.fs.deleteField() }).catch(() => {});
+      try {
+        // مجموعة قديمة أو بيانات ناقصة: نتخطاها بدل ما الشاشة كلها تقع
+        if (!gid || !info || !info.sessionId) continue;
+        const s = await fb.fs.getDoc(fb.fs.doc(sesscol(gid), info.sessionId)).catch(() => null);
+        if (s && s.exists() && s.data().status === "open") out.push({ id: s.id, groupId: gid, groupName: s.data().groupName || info.groupName, ...s.data() });
+        else await fb.fs.updateDoc(metaDoc(), { [`open.${gid}`]: fb.fs.deleteField() }).catch(() => {});
+      } catch (e) {
+        console.warn("open session skipped", gid, e);
+      }
     }
     return out;
   },
@@ -634,11 +658,11 @@ const liveApi = {
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   },
   async getSession(groupId, sessionId) {
-    const snap = await fb.fs.getDoc(fb.fs.doc(sesscol(groupId), sessionId));
+    const snap = await fb.fs.getDoc(fb.fs.doc(sesscol(groupId), need(sessionId, "الحصة")));
     return snap.exists() ? { id: snap.id, ...snap.data() } : null;
   },
   async setAttendance(groupId, sessionId, studentId, status, late) {
-    const ref = fb.fs.doc(sesscol(groupId), sessionId);
+    const ref = fb.fs.doc(sesscol(groupId), need(sessionId, "الحصة"));
     const patch = {};
     patch[`present.${studentId}`] = fb.fs.deleteField();
     patch[`excused.${studentId}`] = fb.fs.deleteField();
@@ -647,7 +671,7 @@ const liveApi = {
     await fb.fs.updateDoc(ref, patch);
   },
   async registerCardAttendance(card, session) {
-    const ref = fb.fs.doc(sesscol(card.groupId), session.id);
+    const ref = fb.fs.doc(sesscol(card.groupId), need(session && session.id, "الحصة"));
     const snap = await fb.fs.getDoc(ref);
     if (!snap.exists()) return { ok: false, reason: "nosession" };
     const data = snap.data();
@@ -657,7 +681,7 @@ const liveApi = {
   },
 
   async setPayment(groupId, studentId, month, patch) {
-    const ref = fb.fs.doc(scol(groupId), studentId);
+    const ref = fb.fs.doc(scol(groupId), need(studentId, "الطالب"));
     const cur = (await fb.fs.getDoc(ref)).data() || {};
     const payments = cur.payments || {};
     payments[month] = { ...(payments[month] || {}), ...patch, at: Date.now() };
@@ -673,20 +697,21 @@ const liveApi = {
     const ref = await fb.fs.addDoc(examcol(groupId), { title: data.title, date: data.date || dayKey(), max: Number(data.max) || 20, marks: {} });
     return { id: ref.id, ...data, marks: {} };
   },
-  async updateExam(groupId, id, patch) { await fb.fs.updateDoc(fb.fs.doc(examcol(groupId), id), patch); },
+  async updateExam(groupId, id, patch) { await fb.fs.updateDoc(fb.fs.doc(examcol(groupId), need(id, "الامتحان")), patch); },
   async setMark(groupId, examId, studentId, value) {
-    const ref = fb.fs.doc(examcol(groupId), examId);
+    const ref = fb.fs.doc(examcol(groupId), need(examId, "الامتحان"));
     const patch = {};
-    patch[`marks.${studentId}`] = value === "" || value === null ? fb.fs.deleteField() : Number(value);
+    const n = value === "" || value === null || value === undefined ? NaN : Number(value);
+    patch[`marks.${studentId}`] = Number.isNaN(n) ? fb.fs.deleteField() : n;
     await fb.fs.updateDoc(ref, patch);
   },
-  async deleteExam(groupId, id) { await fb.fs.deleteDoc(fb.fs.doc(examcol(groupId), id)); },
+  async deleteExam(groupId, id) { await fb.fs.deleteDoc(fb.fs.doc(examcol(groupId), need(id, "الامتحان"))); },
 };
 
 async function ensureUserDoc(u) {
   // أول حاجة بنكتبها بعد الدخول. لو فشلت (قواعد مش منشورة مثلاً) لازم تتقال للمستر،
   // مش تتبلع، وإلا الدخول يبان ناجح وكل حفظ بعده يفشل من غير سبب واضح.
-  const ref = fb.fs.doc(fb.db, "users", u.uid);
+  const ref = fb.fs.doc(fb.db, ...userPath(u && u.uid));
   try {
     const snap = await fb.fs.getDoc(ref);
     if (!snap.exists()) {
