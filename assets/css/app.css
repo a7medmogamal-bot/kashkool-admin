@@ -751,3 +751,7 @@ html[data-theme="dark"] .user-chip .uc-av { background: #12322b; color: #7fe3c9;
 .fb-bar-btn { flex: 0 0 auto; background: #fff; color: #8c1d18; border: 0; border-radius: 11px; padding: 10px 16px; font: inherit; font-weight: 800; font-size: 13px; cursor: pointer; }
 html[data-fallback="1"] #root { padding-top: 74px; }
 @media (max-width: 520px) { html[data-fallback="1"] #root { padding-top: 104px; } .fb-bar { align-items: flex-start; } }
+
+/* ---------- شريط تقدّم الفلوس ---------- */
+.bar { height: 6px; background: var(--line2); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+.bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--brand), var(--brand2)); }

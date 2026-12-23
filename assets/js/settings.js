@@ -1,5 +1,5 @@
 /* الإعدادات */
-import { h, icon, toast, dropdown, applyPrefs, downloadFile, sound, fmtTime, dayKey, latinDigits } from "./ui.js";
+import { h, icon, toast, dropdown, applyPrefs, downloadFile, sound, fmtTime, dayKey, latinDigits, money } from "./ui.js";
 import { store, saveErrorInfo } from "./store.js";
 import { S, refresh } from "./state.js";
 import { APP_NAME } from "./config.js";
@@ -114,6 +114,35 @@ export function viewSettings() {
         h("p", { class: "tiny muted mt10" }, "تقدر تستخدم: {name} اسم الطالب · {date} التاريخ · {group} المجموعة · {center} اسم السنتر · {app} اسم البرنامج"),
         h("div", { class: "field-label mt14" }, "شكل الرسالة"),
         preview
+      )
+    )
+  );
+
+  /* رسالة الفلوس */
+  const moneyEl = h("textarea", { class: "textarea set-area", spellcheck: "false" }, p.moneyText || "");
+  const moneyPreview = h("div", { class: "wa-bubble mt10" });
+  const paintMoneyPreview = () => {
+    const center = (S.profile && S.profile.centerName) || "";
+    moneyPreview.textContent = String(moneyEl.value || "")
+      .replaceAll("{name}", "أحمد محمد")
+      .replaceAll("{amount}", money(250))
+      .replaceAll("{month}", "ديسمبر ٢٠٢٦")
+      .replaceAll("{group}", "أولى ثانوي")
+      .replaceAll("{app}", APP_NAME)
+      .replaceAll("{center}", center);
+  };
+  moneyEl.addEventListener("input", paintMoneyPreview);
+  moneyEl.addEventListener("change", async () => { await patch({ moneyText: moneyEl.value }); toast("اتحفظت الرسالة", { ms: 1400 }); });
+  paintMoneyPreview();
+
+  wrap.append(
+    h("div", { class: "card set-card" },
+      h("div", { class: "card-head" }, h("div", { class: "grow" }, h("h3", {}, "رسالة الفلوس"), h("div", { class: "sub" }, "بتتبعت لولي الأمر اللي لسه ما دفعش الشهر"))),
+      h("div", { class: "set-row", style: { display: "block" } },
+        moneyEl,
+        h("p", { class: "tiny muted mt10" }, "تقدر تستخدم: {name} اسم الطالب · {amount} المبلغ · {month} الشهر · {group} المجموعة · {center} اسم السنتر · {app} اسم البرنامج"),
+        h("div", { class: "field-label mt14" }, "شكل الرسالة"),
+        moneyPreview
       )
     )
   );

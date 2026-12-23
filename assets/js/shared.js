@@ -2,6 +2,7 @@
 import { h, icon, money, fmtDayFull, initials } from "./ui.js";
 import { go, S } from "./state.js";
 import { APP_NAME } from "./config.js";
+import { store, DEFAULT_SETTINGS } from "./store.js";
 
 export function avatarOf(st, cls = "") {
   return h("div", { class: `avatar ${cls}` }, initials(st.name));
@@ -29,6 +30,30 @@ export function absenceText(st, groupName, dateKey) {
     .replaceAll("{group}", groupName || "")
     .replaceAll("{center}", center)
     .replaceAll("{app}", APP_NAME);
+}
+
+/* رسالة الفلوس لولي الأمر — نفس أسلوب رسالة الغياب */
+export function moneyMessage(st, groupName, monthLabel, amount) {
+  const cfg = S.settings || {};
+  const center = (S.profile && S.profile.centerName) || "";
+  const tpl = cfg.moneyText || DEFAULT_SETTINGS.moneyText;
+  return String(tpl)
+    .replaceAll("{name}", st.name || "")
+    .replaceAll("{amount}", money(amount))
+    .replaceAll("{month}", monthLabel || "")
+    .replaceAll("{group}", groupName || "")
+    .replaceAll("{center}", center)
+    .replaceAll("{app}", APP_NAME);
+}
+
+/* تسجيل الدفع: نفس الحركة من تبويب المجموعة ومن شاشة الفلوس */
+export async function setPaid(student, group, month, paid) {
+  const p = (student.payments && student.payments[month]) || {};
+  const amount = Number(p.amount === undefined || p.amount === null ? (group.fee || 0) : p.amount);
+  await store.setPayment(group.id, student.id, month, { paid, amount });
+  student.payments = student.payments || {};
+  student.payments[month] = { ...(student.payments[month] || {}), paid, amount, at: Date.now() };
+  return student.payments[month];
 }
 
 export function studentRow(st, opts = {}) {

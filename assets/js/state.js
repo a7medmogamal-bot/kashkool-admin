@@ -20,6 +20,7 @@ export function parseRoute() {
   if (!parts.length) return { name: "home" };
   if (parts[0] === "groups") return { name: "groups" };
   if (parts[0] === "students") return { name: "students" };
+  if (parts[0] === "money") return { name: "money" };
   if (parts[0] === "enroll") return { name: "enroll", gid: parts[1] || "" };
   if (parts[0] === "nfc") return { name: "enroll", gid: "" };
   if (parts[0] === "settings") return { name: "settings" };

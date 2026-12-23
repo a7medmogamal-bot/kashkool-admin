@@ -10,6 +10,7 @@ const DEMO_KEY = "rasd.demo.v2";
 const DEFAULT_SETTINGS = {
   theme: "light",
   absenceText: "مساء الخير،\n{name} كان غايب النهاردة {date} في مجموعة {group}.\nلو في أي عذر أو هو جاي حصة تانية، يا ريت تطمّنا.\n— {app} · {center}",
+  moneyText: "مساء الخير،\nفاتورة شهر {month} لـ {name} في مجموعة {group} لسه متدفعتش: {amount}.\nلو حصل أي استفسار، يا ريت تطمّنا.\n— {app} · {center}",
   closeTime: "00:00",
   lateMinutes: 10,
   defaultGroupId: "",
@@ -191,6 +192,11 @@ const demoApi = {
       studentCount: d.students.filter((s) => s.groupId === g.id).length,
       openSession: d.sessions.find((s) => s.groupId === g.id && s.status === "open") || null,
     }));
+  },
+  async createStudents(groupId, rows) {
+    const out = [];
+    for (const r of rows || []) out.push(await this.createStudent(groupId, r));
+    return out;
   },
   async createGroup(data) {
     const d = D();
@@ -591,6 +597,27 @@ const liveApi = {
     if (payload.cardId) await fb.fs.setDoc(cardDoc(payload.cardId), { studentId: ref.id, groupId, name: payload.name, code: payload.code, at: Date.now() });
     return { id: ref.id, groupId, ...payload };
   },
+  /* استيراد دفعة طلاب: كله مرة واحدة، ولو فشل أي حاجة مفيش ولا طالب بيتحفظ */
+  async createStudents(groupId, rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    if (!list.length) return [];
+    const col = scol(groupId);
+    const batch = fb.fs.writeBatch(fb.db);
+    const out = [];
+    for (const r of list) {
+      const ref = fb.fs.doc(col);
+      const payload = {
+        code: String(r.code || "").trim(), name: String(r.name || "").trim(),
+        parentPhone: String(r.parentPhone || "").trim(), parentPhone2: String(r.parentPhone2 || "").trim(),
+        gender: r.gender || "", residence: String(r.residence || "").trim(),
+        notes: String(r.notes || "").trim(), cardId: "", createdAt: Date.now(), payments: {},
+      };
+      batch.set(ref, payload);
+      out.push({ id: ref.id, groupId, ...payload });
+    }
+    await batch.commit();
+    return out;
+  },
   async updateStudent(groupId, id, patch) {
     const ref = fb.fs.doc(scol(groupId), need(id, "الطالب"));
     const before = (await fb.fs.getDoc(ref)).data() || {};
@@ -777,6 +804,7 @@ export const store = {
   listStudents: (gid) => api.listStudents(gid),
   listAllStudents: () => api.listAllStudents(),
   createStudent: (gid, d) => api.createStudent(gid, d),
+  createStudents: (gid, rows) => api.createStudents(gid, rows),
   updateStudent: (gid, id, p) => api.updateStudent(gid, id, p),
   deleteStudent: (gid, id) => api.deleteStudent(gid, id),
   getCard: (cid) => api.getCard(cid),
@@ -797,4 +825,4 @@ export const store = {
   deleteExam: (gid, id) => api.deleteExam(gid, id),
 };
 
-export { APP_NAME };
+export { APP_NAME, DEFAULT_SETTINGS };

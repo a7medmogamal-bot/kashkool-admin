@@ -5,6 +5,7 @@ import { S, go, refresh } from "./state.js";
 import { statTile, emptyState, groupLine, studentRow, listHead, avatarOf, cardBadge } from "./shared.js";
 import { studentSheet, studentForm, groupForm, openAiSearch, absenceSheet } from "./modals.js";
 import { normalize } from "./arabic.js";
+import { importSheet } from "./importstudents.js";
 
 export function groupCard(g) {
   return h("div", { class: "card group-card", on: { click: () => go(`#/g/${g.id}/students`) } },
@@ -190,7 +191,10 @@ export async function viewStudents() {
 
   paint();
   return h("div", {},
-    h("div", { class: "row gap10 wrap" }, h("div", { class: "grow" }, searchEl), counter),
+    h("div", { class: "row gap10 wrap" },
+      h("div", { class: "grow" }, searchEl),
+      h("button", { class: "btn btn-soft", type: "button", on: { click: () => importSheet(activeGroup || "") } }, icon("copy"), "استيراد طلاب"),
+      counter),
     chips,
     list
   );

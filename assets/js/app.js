@@ -4,6 +4,7 @@ import { store, state, describeAuthError, saveErrorInfo } from "./store.js";
 import { h, icon, toast, sound, initials, fmtDayFull, dayKey, sheet, confirmBox, mountFallbackBar } from "./ui.js";
 import { S, parseRoute, setRenderer, refresh, go } from "./state.js";
 import { viewHome, viewGroups, viewStudents } from "./views.js";
+import { viewMoney } from "./money.js";
 import { viewGroup } from "./groupview.js";
 import { viewEnroll } from "./enroll.js";
 import { openNewCardSheet } from "./newcard.js";
@@ -126,6 +127,7 @@ function paintSidebar() {
     item("الرئيسية", "home", "#/", r.name === "home"),
     item("المجاميع", "grid", "#/groups", r.name === "groups"),
     item("كل الطلاب", "users", "#/students", r.name === "students"),
+    item("الفلوس", "money", "#/money", r.name === "money"),
     item("تسجيل الكروت", "card", enrollHash(), r.name === "enroll")
   );
 
@@ -164,7 +166,7 @@ function paintSidebar() {
 function paintTopbar() {
   if (!shellRefs) return;
   const r = S.route || {};
-  const titles = { home: "الرئيسية", groups: "المجاميع", students: "كل الطلاب", enroll: "تسجيل الكروت", settings: "الإعدادات" };
+  const titles = { home: "الرئيسية", groups: "المجاميع", students: "كل الطلاب", money: "الفلوس", enroll: "تسجيل الكروت", settings: "الإعدادات" };
   let title = titles[r.name] || "الرئيسية";
   let sub = fmtDayFull(dayKey());
   if (r.name === "group") {
@@ -176,6 +178,7 @@ function paintTopbar() {
   if (r.name === "enroll") sub = "حط الكارت — جديد ولا متسجل، كله من هنا";
   if (r.name === "settings") sub = "المظهر والصوت والحصة";
   if (r.name === "students") sub = `${S.groups.length} مجموعة`;
+  if (r.name === "money") sub = "مين دفع ومين لسه";
   shellRefs.titleEl.textContent = title;
   shellRefs.subEl.textContent = sub;
 
@@ -210,6 +213,7 @@ function enrollHash() {
 async function viewFor(r) {
   if (r.name === "groups") return viewGroups();
   if (r.name === "students") return viewStudents();
+  if (r.name === "money") return viewMoney();
   if (r.name === "enroll") return viewEnroll(r.gid);
   if (r.name === "settings") return viewSettings();
   if (r.name === "group") return viewGroup(r.gid, r.tab);

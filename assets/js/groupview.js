@@ -2,8 +2,10 @@
 import { h, icon, toast, money, fmtDayFull, fmtDay, fmtMonth, fmtTime, dayKey, monthKey, sheet, confirmBox } from "./ui.js";
 import { store } from "./store.js";
 import { S, go, refresh } from "./state.js";
-import { groupTabs, studentRow, listHead, emptyState, avatarOf, absenceText } from "./shared.js";
+import { groupTabs, studentRow, listHead, emptyState, avatarOf, absenceText, setPaid } from "./shared.js";
 import { studentForm, studentSheet, absenceSheet, groupForm, examSheet } from "./modals.js";
+import { importSheet } from "./importstudents.js";
+import { paidAmount } from "./moneycalc.js";
 
 export async function viewGroup(gid, tab) {
   let group = null;
@@ -45,12 +47,16 @@ async function tabStudents(group, students) {
   list.append(
     h("div", { class: "card-head" },
       h("div", { class: "grow" }, h("h3", {}, "طلاب المجموعة"), h("div", { class: "sub" }, `${students.length} طالب`)),
+      h("button", { class: "btn btn-sm btn-ghost", type: "button", on: { click: () => importSheet(group.id) } }, icon("copy"), "استيراد"),
       h("button", { class: "btn btn-sm btn-primary", type: "button", on: { click: () => studentForm(group.id) } }, icon("plus"), "طالب جديد")
     ),
     listHead()
   );
   if (!students.length) {
-    list.append(emptyState("المجموعة فاضية", "ضيف أول طالب وابدأ", h("button", { class: "btn btn-primary", on: { click: () => studentForm(group.id) } }, icon("plus"), "طالب جديد")));
+    list.append(emptyState("المجموعة فاضية", "ضيف أول طالب، أو استورد القايمة كلها مرة واحدة",
+      h("div", { class: "row gap8", style: { justifyContent: "center", flexWrap: "wrap" } },
+        h("button", { class: "btn btn-primary", on: { click: () => studentForm(group.id) } }, icon("plus"), "طالب جديد"),
+        h("button", { class: "btn btn-soft", on: { click: () => importSheet(group.id) } }, icon("copy"), "استيراد من ملف"))));
     return list;
   }
   const box = h("div", {});
@@ -207,7 +213,7 @@ async function tabMoney(group, students) {
   function paint() {
     const total = students.length * (Number(group.fee) || 0);
     let paidSum = 0;
-    students.forEach((s) => { const p = s.payments && s.payments[month]; if (p && p.paid) paidSum += Number(p.amount || group.fee || 0); });
+    students.forEach((s) => { paidSum += paidAmount(s, month, group.fee); });
     body.innerHTML = "";
     body.append(
       h("div", { class: "stats", style: { gridTemplateColumns: "1fr 1fr 1fr", marginBottom: "14px" } },
@@ -232,9 +238,7 @@ async function tabMoney(group, students) {
             h("div", { class: "grow" }, h("b", { style: { fontSize: "14px" } }, st.name), h("div", { class: "tiny muted" }, "كود " + (st.code || "—") + (paid && p.at ? " · اتدفع " + fmtDay(dayKey(new Date(p.at))) : ""))),
             h("span", { class: "small muted" }, money(p.amount || group.fee || 0)),
             h("button", { class: `pay-pill ${paid ? "paid" : ""}`, type: "button", on: { click: async () => {
-              await store.setPayment(group.id, st.id, month, { paid: !paid, amount: Number(p.amount || group.fee || 0) });
-              st.payments = st.payments || {};
-              st.payments[month] = { ...(st.payments[month] || {}), paid: !paid, amount: Number(p.amount || group.fee || 0), at: Date.now() };
+              await setPaid(st, group, month, !paid);
               paint();
               toast(!paid ? "اتسجل الدفع" : "اتشال الدفع", { sub: st.name, ms: 1400 });
             } } }, icon(paid ? "check" : "money"), paid ? "اتدفع" : "متدفعش")
