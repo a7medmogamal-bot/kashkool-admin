@@ -31,6 +31,12 @@ ok("المبلغ المدفوع", () => {
   assert.equal(paidAmount(students[1], month, 250), 0);
 });
 
+ok("دفع من غير مبلغ: بيتحسب بمبلغ المجموعة", () => {
+  const st = { id: "s9", groupId: "g1", name: "حد", payments: { [month]: { paid: true, amount: 0 } } };
+  assert.equal(paidAmount(st, month, 250), 250);
+  assert.equal(paidAmount(st, month, 0), 0);
+});
+
 ok("الملخص الكلي", () => {
   const m = summarize(groups, students, month);
   assert.equal(m.totals.students, 6);

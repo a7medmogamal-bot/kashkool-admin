@@ -65,7 +65,8 @@ export async function viewMoney() {
             h("div", { class: "meta" }, `${g.paid} من ${g.total} دفعوا`, "·", `${money(g.collected)} من ${money(g.expected)}`),
             h("div", { class: "bar" }, h("i", { style: { width: pct + "%" } }))
           ),
-          h("span", { class: g.unpaid ? "badge badge-warn" : "badge badge-ok" }, g.unpaid ? `${g.unpaid} لسه` : "كله دفع"),
+          h("span", { class: g.total === 0 ? "badge badge-off" : g.unpaid ? "badge badge-warn" : "badge badge-ok" },
+            g.total === 0 ? "مفيش طلاب" : g.unpaid ? `${g.unpaid} لسه` : "كله دفع"),
           h("span", { class: "ic muted", html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>' })
         );
       }))

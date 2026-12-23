@@ -11,8 +11,9 @@ export function isPaid(student, month) {
 export function paidAmount(student, month, fee) {
   const p = student && student.payments && student.payments[month];
   if (!p || !p.paid) return 0;
+  // المبلغ لو مش مسجل أو صفر، بنحسب بمبلغ المجموعة (زي ما التطبيق بيسجل الدفع)
   const n = Number(p.amount);
-  return Number.isFinite(n) ? n : Number(fee) || 0;
+  return n > 0 ? n : Number(fee) || 0;
 }
 
 export function monthShift(key, delta) {

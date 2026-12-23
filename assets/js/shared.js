@@ -49,7 +49,8 @@ export function moneyMessage(st, groupName, monthLabel, amount) {
 /* تسجيل الدفع: نفس الحركة من تبويب المجموعة ومن شاشة الفلوس */
 export async function setPaid(student, group, month, paid) {
   const p = (student.payments && student.payments[month]) || {};
-  const amount = Number(p.amount === undefined || p.amount === null ? (group.fee || 0) : p.amount);
+  const stored = Number(p.amount);
+  const amount = stored > 0 ? stored : Number(group.fee) || 0;
   await store.setPayment(group.id, student.id, month, { paid, amount });
   student.payments = student.payments || {};
   student.payments[month] = { ...(student.payments[month] || {}), paid, amount, at: Date.now() };
